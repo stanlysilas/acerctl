@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "acerctl-install-counter",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-02",
+  "workers_dev": true,
+  "observability": { "enabled": false },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "acerctl-telemetry",
+      "database_id": "b276a01c-735c-40c4-9a3f-b4d018932747"
+    }
+  ]
+}

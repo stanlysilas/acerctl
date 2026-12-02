@@ -1,0 +1,29 @@
+{
+  "coverageNote": "Additional Clevo-based Acer laptops may work, but have not been verified yet.",
+  "models": [
+    {
+      "series": "Acer ALG",
+      "model": "AL15G-53",
+      "status": "Verified",
+      "features": [
+        "CPU and GPU telemetry",
+        "Auto and Max fan modes",
+        "Custom CPU and GPU fan curves",
+        "Keyboard RGB and effects",
+        "Brightness and inactivity timeout"
+      ]
+    },
+    {
+      "series": "Acer ALG",
+      "model": "AL15G-52",
+      "status": "Verified",
+      "features": [
+        "CPU and GPU telemetry",
+        "Auto and Max fan modes",
+        "Custom CPU and GPU fan curves",
+        "Keyboard RGB and effects",
+        "Brightness and inactivity timeout"
+      ]
+    }
+  ]
+}
