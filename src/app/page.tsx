@@ -757,7 +757,7 @@ export default async function Home() {
                   </li>
                   <li>
                     <a
-                      href="https://github.com/stanlysilas/acer-control-center/blob/main/LICENSE"
+                      href="https://github.com/stanlysilas/acer-control-center/blob/master/LICENSE"
                       target="_blank"
                       rel="noreferrer"
                       className="transition-colors hover:text-foreground"
