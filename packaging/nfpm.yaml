@@ -45,6 +45,8 @@ contents:
     dst: /etc/mkinitcpio.conf.d/acerctl.conf
   - src: packaging/dbus/io.github.stanlysilas.AcerControl.conf
     dst: /usr/share/dbus-1/system.d/io.github.stanlysilas.AcerControl.conf
+  - src: packaging/dbus/io.github.stanlysilas.AcerControl.service
+    dst: /usr/share/dbus-1/system-services/io.github.stanlysilas.AcerControl.service
   - src: packaging/desktop/acerctl.desktop
     dst: /usr/share/applications/acerctl.desktop
   - src: gui/resources/icons/acerctl.png
