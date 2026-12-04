@@ -60,10 +60,14 @@ cp -a "$ROOT_DIR/gui/resources/." "$STAGE/usr/share/acerctl/"
 install -d "$STAGE/usr/src/$DKMS_NAME-$DKMS_VERSION"
 cp -a "$ROOT_DIR/driver/Makefile" "$ROOT_DIR/driver/dkms.conf" "$ROOT_DIR/driver/src" "$ROOT_DIR/driver/include" "$STAGE/usr/src/$DKMS_NAME-$DKMS_VERSION/"
 
+NFPM_CONFIG="$BUILD_ROOT/nfpm.yaml"
+sed \
+    -e "s|\${DKMS_NAME}|$DKMS_NAME|g" \
+    -e "s|\${DKMS_VERSION}|$DKMS_VERSION|g" \
+    "$ROOT_DIR/packaging/nfpm.yaml" > "$NFPM_CONFIG"
+
 VERSION="$VERSION" \
 LIB_SUBDIR="$LIB_SUBDIR" \
-DKMS_NAME="$DKMS_NAME" \
-DKMS_VERSION="$DKMS_VERSION" \
-nfpm package --config "$ROOT_DIR/packaging/nfpm.yaml" --packager "$FORMAT" --target "$ROOT_DIR/dist"
+nfpm package --config "$NFPM_CONFIG" --packager "$FORMAT" --target "$ROOT_DIR/dist"
 
 echo "Built $FORMAT package(s) in $ROOT_DIR/dist"
