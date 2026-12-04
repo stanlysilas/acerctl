@@ -12,10 +12,14 @@ fi
 
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DRIVER_DIR="$ROOT_DIR/driver"
-DKMS_NAME="acer-keyboard"
-DKMS_VERSION="0.1.0"
+DKMS_NAME="$(sed -n 's/^PACKAGE_NAME=//p' "$DRIVER_DIR/dkms.conf" | head -n 1)"
+DKMS_VERSION="$(sed -n 's/^PACKAGE_VERSION=//p' "$DRIVER_DIR/dkms.conf" | head -n 1)"
+if [[ -z "$DKMS_NAME" || -z "$DKMS_VERSION" ]]; then
+    echo "ERROR: could not read the DKMS package name/version from $DRIVER_DIR/dkms.conf."
+    exit 1
+fi
 KERNEL_VERSION="$(uname -r)"
-APP_ID="acer-control-center"
+APP_ID="acerctl"
 LIB_DIR="/usr/local/lib64"
 MESON_INSTALL_ARGS=()
 
@@ -59,9 +63,12 @@ ensure_rust_toolchain() {
         return
     fi
 
-    echo "The distribution Rust package is older than 1.88; installing the stable Rust toolchain under /opt/acer-control-center."
-    export RUSTUP_HOME="/opt/acer-control-center/rustup"
-    export CARGO_HOME="/opt/acer-control-center/cargo"
+    echo "The distribution Rust package is older than 1.88; installing the stable Rust toolchain under /opt/acerctl."
+    if [[ ! -d /opt/acerctl && -d /opt/acer-control-center ]]; then
+        mv /opt/acer-control-center /opt/acerctl
+    fi
+    export RUSTUP_HOME="/opt/acerctl/rustup"
+    export CARGO_HOME="/opt/acerctl/cargo"
     export PATH="$CARGO_HOME/bin:$PATH"
     mkdir -p "$RUSTUP_HOME" "$CARGO_HOME"
 
@@ -76,7 +83,7 @@ ensure_rust_toolchain() {
     rustup toolchain install stable --profile minimal
     export RUSTUP_TOOLCHAIN=stable
     if ! rustc_is_new_enough; then
-        echo "ERROR: Rust 1.88 or newer is required to build AcerCtl." >&2
+        echo "ERROR: Rust 1.88 or newer is required to build Acer Ctl." >&2
         exit 1
     fi
     echo "Using $(rustc --version)."
@@ -90,10 +97,13 @@ prepare_dkms() {
 
     make -C "$DRIVER_DIR" clean || true
 
-    if dkms status -m "$DKMS_NAME" -v "$DKMS_VERSION" >/dev/null 2>&1; then
-        echo "==> Removing previous $DKMS_NAME/$DKMS_VERSION DKMS registration..."
-        dkms remove -m "$DKMS_NAME" -v "$DKMS_VERSION" --all || true
-    fi
+    while IFS= read -r old_version; do
+        [[ -n "$old_version" ]] || continue
+        echo "==> Removing previous $DKMS_NAME/$old_version DKMS registration..."
+        dkms remove -m "$DKMS_NAME" -v "$old_version" --all || true
+    done < <(dkms status -m "$DKMS_NAME" 2>/dev/null \
+        | awk -F'[/, ]+' -v module="$DKMS_NAME" '$1 == module && $2 != "" { sub(/:$/, "", $2); print $2 }' \
+        | sort -u)
 
     echo "==> Adding $DKMS_NAME/$DKMS_VERSION to DKMS..."
     dkms add "$DRIVER_DIR"
@@ -220,23 +230,39 @@ echo
 echo "==> Building GUI..."
 ACERCONTROL_LIB_DIR="$LIB_DIR" ACERCONTROL_RUNTIME_LIB_DIR="$LIB_DIR" \
     cargo build --release --manifest-path "$ROOT_DIR/gui/Cargo.toml"
-install -Dm755 "$ROOT_DIR/gui/target/release/acer-control-center" /usr/bin/acer-control-center
+install -Dm755 "$ROOT_DIR/gui/target/release/acerctl" /usr/bin/acerctl
+cat > /usr/bin/acer-control-center <<'EOF'
+#!/bin/sh
+exec /usr/bin/acerctl "$@"
+EOF
+chmod 0755 /usr/bin/acer-control-center
 
 echo
 echo "==> Installing GUI resources..."
-install -d /usr/share/acer-control-center
-cp -r "$ROOT_DIR/gui/resources/." /usr/share/acer-control-center/
+install -d /usr/share/acerctl
+cp -r "$ROOT_DIR/gui/resources/." /usr/share/acerctl/
+install -Dm755 "$ROOT_DIR/packaging/scripts/rebuild-initramfs.sh" /usr/share/acerctl/rebuild-initramfs.sh
 
 echo
 echo "==> Installing udev rules..."
 install -Dm644 "$ROOT_DIR/packaging/udev/99-acercontrol.rules" /etc/udev/rules.d/99-acercontrol.rules
-install -Dm644 "$ROOT_DIR/packaging/modules-load/acer-control-center.conf" /usr/lib/modules-load.d/acer-control-center.conf
+install -Dm644 "$ROOT_DIR/packaging/modules-load/acerctl.conf" /usr/lib/modules-load.d/acerctl.conf
+install -Dm644 "$ROOT_DIR/packaging/initramfs/dracut/90-acerctl.conf" /usr/lib/dracut/dracut.conf.d/90-acerctl.conf
+install -Dm644 "$ROOT_DIR/packaging/initramfs/initramfs-tools/acerctl" /usr/share/initramfs-tools/modules.d/acerctl
+install -Dm644 "$ROOT_DIR/packaging/initramfs/mkinitcpio/acerctl.conf" /etc/mkinitcpio.conf.d/acerctl.conf
 udevadm control --reload-rules
 udevadm trigger
 
 for module in acer_io acer_keyboard acer_wmi acer_acpi; do
     modprobe "$module" || true
 done
+
+if modinfo -k "$(uname -r)" acer_keyboard >/dev/null 2>&1; then
+    /usr/share/acerctl/rebuild-initramfs.sh || \
+        echo "WARNING: initramfs rebuild failed; keyboard lighting may remain off at the disk-unlock prompt."
+else
+    echo "WARNING: acer_keyboard is not installed for the running kernel; rebuild the initramfs after DKMS succeeds."
+fi
 
 echo
 echo "==> Installing D-Bus policy..."
@@ -253,13 +279,18 @@ systemctl restart acer-control-daemon.service
 
 echo
 echo "==> Adding desktop entry..."
-install -Dm644 "$ROOT_DIR/gui/resources/icons/acer-control-center.svg" \
-    "/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
-install -Dm644 "$ROOT_DIR/gui/resources/icons/acer-control-center.png" \
+install -Dm644 "$ROOT_DIR/gui/resources/icons/acerctl.png" \
     "/usr/share/icons/hicolor/128x128/apps/$APP_ID.png"
-rm -f "/usr/share/icons/hicolor/256x256/apps/$APP_ID.png"
+install -Dm644 "$ROOT_DIR/gui/resources/icons/acerctl.png" \
+    "/usr/share/icons/hicolor/256x256/apps/$APP_ID.png"
+rm -f "/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
 install -Dm644 "$ROOT_DIR/packaging/desktop/$APP_ID.desktop" \
     "/usr/share/applications/$APP_ID.desktop"
+rm -f /usr/share/applications/acer-control-center.desktop
+rm -f /usr/share/icons/hicolor/256x256/apps/acer-control-center.png
+rm -f /usr/share/icons/hicolor/128x128/apps/acer-control-center.png
+rm -f /usr/share/icons/hicolor/scalable/apps/acer-control-center.svg
+rm -f /usr/share/pixmaps/acer-control-center.png
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     gtk-update-icon-cache -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
 fi
@@ -269,7 +300,7 @@ fi
 
 echo
 echo "=========================================="
-echo " AcerCtl installed successfully"
+echo " Acer Ctl installed successfully"
 echo "=========================================="
 echo
 
@@ -291,6 +322,6 @@ echo "If MOK enrollment is pending, the reboot is required to complete it."
 echo
 echo "Launch the GUI using:"
 echo
-echo "acer-control-center"
+echo "acerctl"
 echo
 echo " or from the Applications list"

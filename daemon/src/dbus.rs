@@ -38,6 +38,21 @@ impl AcerControlDBus {
             .map_err(zbus::fdo::Error::Failed)
     }
 
+    async fn get_flexicharger_status(
+        &self,
+    ) -> zbus::fdo::Result<(bool, u8, u8, Vec<u8>, Vec<u8>)> {
+        self.service
+            .get_flexicharger_status()
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
+    async fn get_performance_mode(&self) -> zbus::fdo::Result<(bool, u8)> {
+        self.service
+            .get_performance_mode()
+            .map(|mode| mode.map_or((false, 0), |value| (true, value)))
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
     async fn set_keyboard_brightness(
         &self,
         value: u8,
@@ -75,6 +90,17 @@ impl AcerControlDBus {
             .map_err(zbus::fdo::Error::Failed)
     }
 
+    async fn set_keyboard_color_transient(
+        &self,
+        r: u8,
+        g: u8,
+        b: u8,
+    ) -> zbus::fdo::Result<()> {
+        self.service
+            .set_keyboard_color_transient(r, g, b)
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
     async fn start_breathing(&self) -> zbus::fdo::Result<()> {
         self.service
             .start_breathing()
@@ -99,8 +125,21 @@ impl AcerControlDBus {
             .map_err(zbus::fdo::Error::Failed)
     }
 
+    async fn set_fan_curve(&self, points: Vec<u8>) -> zbus::fdo::Result<()> {
+        let points: [u8; 8] = points.try_into().map_err(|_| zbus::fdo::Error::InvalidArgs("Expected eight fan curve values".into()))?;
+        self.service.set_fan_curve(points).map_err(zbus::fdo::Error::Failed)
+    }
+
     async fn get_fan_max_selected(&self) -> bool {
         self.service.fan_max_selected()
+    }
+
+    async fn get_fan_curve_selected(&self) -> bool {
+        self.service.fan_curve_selected()
+    }
+
+    async fn get_fan_curve_points(&self) -> Vec<u8> {
+        self.service.get_fan_curve_points().to_vec()
     }
 
     async fn get_breathing_selected(&self) -> bool {

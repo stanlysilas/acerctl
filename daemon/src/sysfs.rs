@@ -85,4 +85,8 @@ impl HardwareBackend for SysfsBackend {
     fn set_fan_auto(&self) -> Result<(), String> {
         Err("Automatic fan mode is not supported by SysfsBackend".into())
     }
+
+    fn set_fan_curve(&self, _points: [u8; 8]) -> Result<(), String> {
+        Err("Custom fan curves are not supported by SysfsBackend".into())
+    }
 }

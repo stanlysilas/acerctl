@@ -1,12 +1,12 @@
 [Desktop Entry]
-Name=Acer Control Center
+Name=Acer Ctl
 Comment=Control Acer laptop hardware on Linux
-Exec=/usr/bin/acer-control-center
-TryExec=/usr/bin/acer-control-center
-Icon=acer-control-center
+Exec=/usr/bin/acerctl
+TryExec=/usr/bin/acerctl
+Icon=acerctl
 Terminal=false
 Type=Application
 Categories=Settings;
 StartupNotify=true
-StartupWMClass=acer-control-center
+StartupWMClass=acerctl
 DBusActivatable=false

@@ -1,17 +1,28 @@
-# Acer Control Center
+# AcerCtl
 
-Modern Linux control center for supported Acer gaming laptops.
+Modern Linux control center for supported Acer gaming laptops. Visit the
+[AcerCtl website](https://acerctl.vercel.app) for project information and
+community links.
 
 ## Features
 
-- Native Rust interface built with egui/eframe (X11 and Wayland)
+- Native Rust interface built with iced (X11 and Wayland)
 - Dashboard
+- Read-only Battery status and firmware charging-limit reporting
+- Read-only Performance profile status where supported
+- System Controls for camera, touchpad, and airplane mode
+- Optional restore-at-login for system controls
 - Keyboard RGB control
 - Live keyboard preview
+- Maintainers page with locally cached GitHub avatars
 - System D-Bus daemon
 - DKMS kernel driver
 - Live fan monitoring
+- Temperature-driven custom CPU and GPU fan curves
+- Keyboard and system-control state restoration after login or reboot
+- Early keyboard lighting restoration through initramfs integration
 - System and kernel-driver status
+- Installation counter with a displayed installation ID
 - Manual GitHub release checks from Settings
 - Automatic installation
 
@@ -20,9 +31,20 @@ Modern Linux control center for supported Acer gaming laptops.
 Currently tested on
 
 - Acer ALG AL15G-53
+- Acer ALG AL15G-52
 
-Additional Clevo-based Acer laptops may work but are currently untested. The
-current hardware backend supports the Acer ALG AL15G-53 only.
+The ALG AL15G-52 and AL15G-53 use one shared ALG-family backend. Other
+Clevo-based Acer laptops may work but are currently untested. Battery charging
+thresholds are read-only in the app; change them in BIOS and refresh the Battery
+page to confirm. Performance profile readback is currently limited to the
+verified AL15G-53 firmware path; other hardware may show the last profile set by
+AcerCtl or report it unavailable.
+
+System Controls reads GNOME privacy/touchpad settings and the GNOME radio service;
+camera and touchpad may also use the Acer EC switches when `/dev/acer_io` is
+available. Fn-key state changes are reflected when the desktop or EC exposes
+them. These controls are unavailable on desktops that do not provide those
+settings/services.
 
 The graphical application does not require GTK or Libadwaita. It uses the
 system's X11 or Wayland session and communicates with the existing system
@@ -31,7 +53,7 @@ xkbcommon) are still supplied by the distribution. The source installer
 supports Debian/Ubuntu, Arch, Fedora/RHEL, and openSUSE package managers. It
 builds the application from Rust sources and requires Rust 1.88 or newer; when
 the distribution Rust package is older, the installer sets up the stable
-toolchain under `/opt/acer-control-center`.
+toolchain under `/opt/acerctl`.
 
 Prebuilt packages are produced for Debian (`.deb`), RPM (`.rpm`), and
 Arch (`.pkg.tar.zst`). Packages include the application, system daemon, DKMS
@@ -45,10 +67,13 @@ dependencies or a distribution-specific recipe.
 
 ## Installation
 
+Join the [AcerCtl Discord community](https://discord.com/invite/4eE6hSPwXr)
+for support, bug reports, feature requests, and project announcements.
+
 Clone the repository
 
 ```bash
-git clone https://github.com/stanlysilas/acer-control-center.git
+git clone https://github.com/stanlysilas/acerctl.git
 cd acer-control-center
 sudo ./install.sh
 ```
@@ -56,7 +81,7 @@ sudo ./install.sh
 or
 
 ```bash
-wget https://raw.githubusercontent.com/stanlysilas/acer-control-center/master/install.sh
+wget https://raw.githubusercontent.com/stanlysilas/acerctl/master/install.sh
 chmod +x install.sh
 sudo ./install.sh
 ```
@@ -65,6 +90,11 @@ or
 
 **Download the package for your distribution from the [Releases](https://github.com/stanlysilas/acer-control-center/releases/latest) page. (Recommended)**
 
+The application is named **Acer Ctl**. After installation, launch it from the
+applications menu or run `acerctl`. Package upgrades replace the previous
+package identity, and the previous executable name remains as a compatibility
+launcher for existing shortcuts.
+
 After installation, run
 
 ```bash
@@ -72,6 +102,13 @@ sudo usermod -aG acercontrol yourusername
 ```
 
 And reboot the laptop when convenient.
+
+The DKMS keyboard driver is included in the initramfs on systems using dracut,
+initramfs-tools, or mkinitcpio. This lets it set a default keyboard light
+before the disk-encryption passphrase prompt. After the encrypted system starts,
+the daemon restores the saved color and brightness. Rebuilding the initramfs is
+best-effort during installation; if a package hook reports a failure, install
+matching kernel headers and rebuild the initramfs for the running kernel.
 
 The application version and device status are available in **Settings**. Use
 **Check for updates** to query the latest published GitHub release; the app
@@ -89,6 +126,28 @@ also supports Wayland, where native windows cannot be hidden after mapping. If
 the desktop session has no StatusNotifier tray host, the app opens visibly so
 it stays accessible.
 
+## Installation Count and Privacy
+
+On first launch, AcerCtl creates a random installation ID, stores its SHA-256
+hash in the user's application data directory, and attempts to register that
+hash once with the public installation counter. If the request cannot reach
+the internet, the app retries while it remains open and on a later launch.
+The server stores only unique hashes; it does not store first-seen or last-seen
+dates. The Settings page shows the installation ID and registration status.
+
+The counter does not receive laptop model, hardware readings, settings, or
+activity history. Cloudflare may process standard network connection metadata
+to serve the request. The website displays the total number of registered
+installations. This is an installation count, not a verified count of people;
+removing AcerCtl's local data can create a new installation ID.
+
+The Cooling page can apply custom CPU and GPU fan curves with two editable
+temperature/duty points per fan. The applied curve and its points are saved and
+restored by the daemon after reboot. The daemon interpolates the curve and
+updates the fans every two seconds using Acer's manual fan interface. It returns
+to firmware Auto control during shutdown, if a required temperature reading
+fails, or if the CPU reaches 90°C.
+
 If Secure Boot is enabled, or if you plan to enable it later, complete the MOK enrollment described in the Additional Setup section.
 
 The installer does not reboot the system automatically.
@@ -97,15 +156,17 @@ The installer does not reboot the system automatically.
 
 ### Secure Boot and DKMS Module Signing
 
-Acer Control Center uses DKMS to build its kernel modules. The modules are signed with a local DKMS Machine Owner Key (MOK) so they can be loaded when UEFI Secure Boot is enabled.
+Acer Ctl uses DKMS to build its kernel modules. The modules are signed with a local DKMS Machine Owner Key (MOK) so they can be loaded when UEFI Secure Boot is enabled.
 
-The source installer creates the DKMS signing key when necessary. Package
-installs also create it when Secure Boot is enabled. MOK enrollment is
-intentionally left to the user.
+The source installer and package hooks create the DKMS signing key when
+needed. On a fresh interactive package install with Secure Boot enabled, the
+hook offers to queue enrollment. On non-interactive installs and upgrades, it
+prints the command to run manually instead of interrupting the package
+transaction.
 
 The installer does not change Secure Boot settings and does not reboot the system automatically.
 
-If Secure Boot is enabled, or if you plan to enable it later, enroll the DKMS certificate:
+If enrollment was not queued during installation, enroll the DKMS certificate:
 
 ```bash
 sudo mokutil --import /var/lib/dkms/mok.pub
@@ -151,7 +212,7 @@ No reinstallation is required after enrolling the MOK. The existing signed modul
 
 ### Kernel Taint and Device Security
 
-Because Acer Control Center's DKMS modules are built outside the upstream Linux kernel tree, Linux marks the running kernel as tainted when an Acer module is loaded.
+Because Acer Ctl's DKMS modules are built outside the upstream Linux kernel tree, Linux marks the running kernel as tainted when an Acer module is loaded.
 
 Therefore, even when:
 
@@ -206,22 +267,24 @@ daemon/
 gui/
 lib/
 packaging/
+telemetry-worker/
 ```
 
 ## Current Status
 
 ### Implemented
 
-- Dashboard
-- Keyboard RGB
-- D-Bus daemon
-- Driver communication
-- Live fan monitoring
+- Dashboard and system status
+- Keyboard RGB and live keyboard preview
+- Fan monitoring, modes, and custom CPU/GPU curves
+- Camera, touchpad, and airplane-mode controls
+- Battery and supported firmware performance-profile status
+- Maintainers page, installation counter, and update checks
+- D-Bus daemon, DKMS driver, package hooks, and initramfs integration
 
 ### Planned
 
-- Performance profiles
-- Battery management
+- Broader performance-profile and battery controls
 - Manual fan control
 - Firmware updates
 
@@ -231,4 +294,6 @@ GPL-3.0-or-later
 
 ## Discord Community
 
-The **[AcerCtl](https://discord.gg/XjnjN25QED)** Discord server is used for community discussion, support, bug reports, feature requests, and project announcements.
+The **[AcerCtl Discord community](https://discord.com/invite/4eE6hSPwXr)** is
+used for community discussion, support, bug reports, feature requests, and
+project announcements.

@@ -49,6 +49,14 @@ impl AcerService {
         self.backend.get_keyboard_color()
     }
 
+    pub fn get_flexicharger_status(&self) -> Result<(bool, u8, u8, Vec<u8>, Vec<u8>), String> {
+        self.backend.get_flexicharger_status()
+    }
+
+    pub fn get_performance_mode(&self) -> Result<Option<u8>, String> {
+        self.backend.get_performance_mode()
+    }
+
     pub fn set_keyboard_color(
         &self,
         r: u8,
@@ -56,6 +64,10 @@ impl AcerService {
         b: u8,
     ) -> Result<(), String> {
         self.backend.set_keyboard_color(r, g, b)
+    }
+
+    pub fn set_keyboard_color_transient(&self, r: u8, g: u8, b: u8) -> Result<(), String> {
+        self.backend.set_keyboard_color_transient(r, g, b)
     }
 
     pub fn set_fan_max(&self) -> Result<(), String> {
@@ -66,8 +78,24 @@ impl AcerService {
         self.backend.set_fan_auto()
     }
 
+    pub fn set_fan_curve(&self, points: [u8; 8]) -> Result<(), String> {
+        self.backend.set_fan_curve(points)
+    }
+
+    pub fn get_fan_curve_points(&self) -> [u8; 8] {
+        self.backend.get_fan_curve_points()
+    }
+
     pub fn fan_max_selected(&self) -> bool {
         self.backend.fan_max_selected()
+    }
+
+    pub fn fan_curve_selected(&self) -> bool {
+        self.backend.fan_curve_selected()
+    }
+
+    pub fn fan_curve_tick(&self) {
+        self.backend.fan_curve_tick();
     }
 
     pub fn start_breathing(&self) -> Result<(), String> {

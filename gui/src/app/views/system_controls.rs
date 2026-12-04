@@ -1,0 +1,94 @@
+use iced::widget::{checkbox, column, row, text};
+use iced::{Alignment, Element, Fill};
+
+use crate::components;
+
+use super::super::theme::{MUTED, TEXT};
+use super::super::widgets::panel;
+use super::super::{ControlCenter, Message};
+
+impl ControlCenter {
+    pub(super) fn system_controls_view(&self) -> Element<'_, Message> {
+        let controls = [
+            ("camera", "Camera", &self.system_control_status.camera),
+            ("touchpad", "Touchpad", &self.system_control_status.touchpad),
+            (
+                "airplane",
+                "Airplane mode",
+                &self.system_control_status.airplane,
+            ),
+        ];
+        let persistence = panel(
+            column![
+                text("Restore at login").size(14).color(TEXT),
+                checkbox(self.persist_system_controls)
+                    .label("Keep these system controls across reboots")
+                    .style(components::primary_checkbox_style)
+                    .on_toggle(Message::PersistSystemControlsChanged),
+                text(
+                    "Reapply the current camera, touchpad, and airplane mode states when you sign in."
+                )
+                .size(12)
+                .color(MUTED),
+            ]
+            .spacing(9),
+        );
+        let mut content = column![
+            row![
+                column![
+                    text("System controls").size(14).color(TEXT),
+                    text("Fn-key changes are reflected here when the desktop reports their state.")
+                        .size(12)
+                        .color(MUTED)
+                ]
+                .spacing(5),
+                iced::widget::Space::new().width(Fill),
+                components::compact_action_icon_button(
+                    "rotate",
+                    "Refresh",
+                    Some(Message::RefreshSystemControls),
+                ),
+            ]
+            .align_y(Alignment::Center),
+        ]
+        .spacing(14);
+
+        for (id, label, state) in controls {
+            let entry: Element<'_, Message> = match state {
+                Ok(active) => row![
+                    column![
+                        text(label).size(13).color(TEXT),
+                        text(if *active { "Enabled" } else { "Disabled" })
+                            .size(11)
+                            .color(MUTED)
+                    ]
+                    .spacing(4),
+                    iced::widget::Space::new().width(Fill),
+                    components::compact_action_button(
+                        if *active { "Turn off" } else { "Turn on" },
+                        Some(Message::ToggleSystemControl(id.to_owned()))
+                    )
+                ]
+                .align_y(Alignment::Center)
+                .into(),
+                Err(error) => row![
+                    column![
+                        text(label).size(13).color(TEXT),
+                        text(error).size(11).color(MUTED)
+                    ]
+                    .spacing(4),
+                    iced::widget::Space::new().width(Fill),
+                    text("Unavailable").size(11).color(MUTED),
+                ]
+                .align_y(Alignment::Center)
+                .into(),
+            };
+            content = content.push(panel(entry));
+        }
+
+        column![persistence, panel(content)]
+            .spacing(14)
+            .width(Fill)
+            .into()
+    }
+}

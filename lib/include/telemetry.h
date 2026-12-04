@@ -14,6 +14,8 @@ int acer_cpu_temperature(AcerContext *ctx, int *temperature);
 int acer_gpu_temperature(AcerContext *ctx, int *temperature);
 int acer_fan_max(AcerContext *ctx);
 int acer_fan_auto(AcerContext *ctx);
+int acer_fan_set_manual(AcerContext *ctx, int cpu_percent, int gpu_percent);
+int acer_fan_manual_auto(AcerContext *ctx);
 
 #ifdef __cplusplus
 }

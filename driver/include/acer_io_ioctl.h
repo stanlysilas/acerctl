@@ -66,6 +66,8 @@
 // Write
 #define W_CL_FANSPEED		_IOW(MAGIC_WRITE_CL, 0x10, int32_t*)
 #define W_CL_FANAUTO		_IOW(MAGIC_WRITE_CL, 0x11, int32_t*)
+#define W_CL_FAN_MANUAL		_IOW(MAGIC_WRITE_CL, 0x16, int32_t*)
+#define W_CL_FAN_MANUAL_AUTO	_IOW(MAGIC_WRITE_CL, 0x17, int32_t*)
 
 #define W_CL_WEBCAM_SW		_IOW(MAGIC_WRITE_CL, 0x12, int32_t*)
 #define W_CL_FLIGHTMODE_SW	_IOW(MAGIC_WRITE_CL, 0x13, int32_t*)

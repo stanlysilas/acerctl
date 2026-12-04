@@ -23,13 +23,35 @@ pub trait HardwareBackend: Send + Sync {
 
     fn get_keyboard_color(&self) -> Result<(u8, u8, u8), String>;
     fn set_keyboard_color(&self, r: u8, g: u8, b: u8) -> Result<(), String>;
+    /// Apply a frame for a temporary effect without changing persisted color state.
+    fn set_keyboard_color_transient(&self, r: u8, g: u8, b: u8) -> Result<(), String> {
+        self.set_keyboard_color(r, g, b)
+    }
 
     fn get_cpu_temperature(&self) -> Result<i32, String>;
     fn get_gpu_temperature(&self) -> Result<i32, String>;
 
+    /// Read-only firmware charging thresholds, when the model exposes them.
+    fn get_flexicharger_status(&self) -> Result<(bool, u8, u8, Vec<u8>, Vec<u8>), String> {
+        Err("FlexiCharger status is unavailable on this device".into())
+    }
+
+    /// Read-only last performance mode applied through AcerCtl, when supported.
+    fn get_performance_mode(&self) -> Result<Option<u8>, String> {
+        Err("Performance mode status is unavailable on this device".into())
+    }
+
     fn set_fan_max(&self) -> Result<(), String>;
     fn set_fan_auto(&self) -> Result<(), String>;
+    fn set_fan_curve(&self, points: [u8; 8]) -> Result<(), String>;
+    fn get_fan_curve_points(&self) -> [u8; 8] {
+        crate::state::DEFAULT_FAN_CURVE
+    }
+    fn fan_curve_tick(&self) {}
     fn fan_max_selected(&self) -> bool {
+        false
+    }
+    fn fan_curve_selected(&self) -> bool {
         false
     }
 }

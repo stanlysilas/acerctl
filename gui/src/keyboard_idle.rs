@@ -121,7 +121,11 @@ pub fn save_minimize_to_tray(enabled: bool) -> Result<(), String> {
 
 pub fn set_login_autostart(enabled: bool) -> Result<(), String> {
     let autostart_dir = config_home().join("autostart");
-    let entry = autostart_dir.join("acer-control-center-idle.desktop");
+    let entry = autostart_dir.join("acerctl-background.desktop");
+    let previous_entry = autostart_dir.join("acer-control-center-idle.desktop");
+    if previous_entry.exists() {
+        std::fs::remove_file(previous_entry).map_err(|error| error.to_string())?;
+    }
 
     if !enabled {
         match std::fs::remove_file(entry) {
@@ -133,8 +137,8 @@ pub fn set_login_autostart(enabled: bool) -> Result<(), String> {
     }
 
     std::fs::create_dir_all(&autostart_dir).map_err(|error| error.to_string())?;
-    let executable = if std::path::Path::new("/usr/bin/acer-control-center").exists() {
-        "/usr/bin/acer-control-center".to_owned()
+    let executable = if std::path::Path::new("/usr/bin/acerctl").exists() {
+        "/usr/bin/acerctl".to_owned()
     } else {
         std::env::current_exe()
             .map_err(|error| error.to_string())?
@@ -146,7 +150,7 @@ pub fn set_login_autostart(enabled: bool) -> Result<(), String> {
         .replace('\\', "\\\\")
         .replace('"', "\\\"");
     let contents = format!(
-        "[Desktop Entry]\nType=Application\nName=Acer Control Center Background Service\nComment=Provide system tray controls and keyboard inactivity dimming\nExec=\"{escaped_executable}\" --background\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"
+        "[Desktop Entry]\nType=Application\nName=Acer Ctl Background Service\nComment=Provide system tray controls and keyboard inactivity dimming\nExec=\"{escaped_executable}\" --background\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"
     );
     let temporary = entry.with_extension("desktop.tmp");
     std::fs::write(&temporary, contents).map_err(|error| error.to_string())?;
@@ -154,11 +158,21 @@ pub fn set_login_autostart(enabled: bool) -> Result<(), String> {
 }
 
 fn settings_path() -> PathBuf {
-    config_home().join("acer-control-center").join("keyboard-idle-timeout")
+    app_config_dir().join("keyboard-idle-timeout")
 }
 
 fn minimize_to_tray_path() -> PathBuf {
-    config_home().join("acer-control-center").join("minimize-to-tray")
+    app_config_dir().join("minimize-to-tray")
+}
+
+fn app_config_dir() -> PathBuf {
+    let root = config_home();
+    let current = root.join("acerctl");
+    let previous = root.join("acer-control-center");
+    if !current.exists() && previous.exists() {
+        let _ = std::fs::rename(&previous, &current);
+    }
+    current
 }
 
 fn config_home() -> PathBuf {

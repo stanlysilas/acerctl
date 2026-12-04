@@ -13,7 +13,7 @@ const INTERFACE_SIZE: usize = 32;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HardwarePlatform {
     Unknown,
-    AlgAl15g53,
+    AlgFamily,
 }
 
 #[derive(Debug)]
@@ -39,7 +39,7 @@ fn c_string(buffer: &[c_char]) -> String {
 impl HardwareInfo {
     fn from_ffi(info: &ffi::AcerHardwareInfo) -> Self {
         let platform = match info.platform {
-            1 => HardwarePlatform::AlgAl15g53,
+            1 => HardwarePlatform::AlgFamily,
             _ => HardwarePlatform::Unknown,
         };
 
@@ -60,7 +60,7 @@ pub fn detect() -> Result<HardwareInfo, String> {
     let context = unsafe { ffi::acer_open() };
 
     if context.is_null() {
-        return Err("Failed to open Acer Control Center context".to_string());
+        return Err("Failed to open Acer Ctl hardware context".to_string());
     }
 
     let mut info = ffi::AcerHardwareInfo {
