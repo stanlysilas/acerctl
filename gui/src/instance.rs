@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
-pub const APP_ID: &str = "acer-control-center";
+pub const APP_ID: &str = "acerctl";
 static ACTIVATE_REQUESTED: AtomicBool = AtomicBool::new(false);
 static WINDOW_QUIT_REQUESTED: AtomicBool = AtomicBool::new(false);
 static BACKGROUND_ACTIVATE_REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -118,7 +118,7 @@ pub fn activate_or_launch_window() -> Result<(), String> {
         .stderr(std::process::Stdio::null())
         .spawn()
         .map(|_| ())
-        .map_err(|error| format!("Could not open Acer Control Center: {error}"))
+        .map_err(|error| format!("Could not open Acer Ctl: {error}"))
 }
 
 pub fn request_background_quit() {

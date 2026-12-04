@@ -24,6 +24,7 @@
 #include <linux/version.h>
 #include <linux/mutex.h>
 #include <linux/string.h>
+#include <linux/dmi.h>
 #include "acer_interfaces.h"
 
 #define DRIVER_NAME			"acer_acpi"
@@ -40,10 +41,227 @@ static const guid_t acer_dchu_guid =
 
 struct acer_acpi_driver_data_t {
 	struct acpi_device *adev;
+	struct device *dev;
 	struct acer_interface_t *acer_interface;
 };
 
 static struct acer_acpi_driver_data_t *active_driver_data = NULL;
+
+#define ACER_FLEXICHARGE_BUFFER_SIZE 256
+
+/* The getter is enabled only for ALG models and BIOS revisions verified with
+ * read-only status checks. Never expose a setter through this interface. */
+static bool acer_flexicharger_read_supported(void)
+{
+	bool alg_model = dmi_match(DMI_PRODUCT_NAME, "Acer ALG AL15G-52") ||
+		dmi_match(DMI_PRODUCT_NAME, "Acer ALG AL15G-53");
+	bool verified_bios = dmi_match(DMI_BIOS_VERSION, "1.07.01RAC2") ||
+		dmi_match(DMI_BIOS_VERSION, "1.07.01TACI1");
+
+	return dmi_match(DMI_SYS_VENDOR, "Acer") && alg_model && verified_bios;
+}
+
+static ssize_t flexicharger_status_show(struct device *dev,
+					struct device_attribute *attr,
+					char *buffer)
+{
+	struct acer_acpi_driver_data_t *driver_data = READ_ONCE(active_driver_data);
+	union acpi_object argument, package, *result;
+	u8 request[ACER_FLEXICHARGE_BUFFER_SIZE] = { 0 };
+	guid_t uuid;
+	ssize_t length = 0;
+	unsigned int i;
+
+	if (!acer_flexicharger_read_supported())
+		return -EOPNOTSUPP;
+	if (!driver_data || !driver_data->adev)
+		return -ENODEV;
+	if (guid_parse(ACER_ACPI_DSM_UUID, &uuid))
+		return -EINVAL;
+
+	/* DSM function 4, subcommand 30 is the firmware charging-state getter. */
+	request[0] = 30;
+	argument.type = ACPI_TYPE_BUFFER;
+	argument.buffer.length = sizeof(request);
+	argument.buffer.pointer = request;
+	package.type = ACPI_TYPE_PACKAGE;
+	package.package.count = 1;
+	package.package.elements = (union acpi_object *)&argument;
+	mutex_lock(&acer_dchu_eval_lock);
+	result = acpi_evaluate_dsm(acpi_device_handle(driver_data->adev), &uuid,
+				  0, 4, &package);
+	mutex_unlock(&acer_dchu_eval_lock);
+	if (!result)
+		return -EIO;
+	if (result->type != ACPI_TYPE_BUFFER ||
+	    result->buffer.length != ACER_FLEXICHARGE_BUFFER_SIZE ||
+	    !result->buffer.pointer) {
+		ACPI_FREE(result);
+		return -EPROTO;
+	}
+	for (i = 0; i < ACER_FLEXICHARGE_BUFFER_SIZE; i++) {
+		length += sysfs_emit_at(buffer, length, "%02x",
+				       result->buffer.pointer[i]);
+	}
+	length += sysfs_emit_at(buffer, length, "\n");
+	ACPI_FREE(result);
+	return length;
+}
+static DEVICE_ATTR_RO(flexicharger_status);
+
+static int acer_flexicharge_add_read_attribute(struct device *dev)
+{
+	if (!acer_flexicharger_read_supported())
+		return 0;
+	return device_create_file(dev, &dev_attr_flexicharger_status);
+}
+
+static void acer_flexicharge_remove_read_attribute(struct device *dev)
+{
+	if (dev && acer_flexicharger_read_supported())
+		device_remove_file(dev, &dev_attr_flexicharger_status);
+}
+
+/*
+ * The perf-profile ioctl sets the mode through SCMD 0x19, which writes EC
+ * command 0xD8. The same DSDT reads the current value back with an EC mailbox
+ * read (command 0xD8, FDAT=0, return registers) and maps the raw byte through
+ * ECPM to the 0..3 profile index. Call the firmware's own ECMD method so the
+ * embedded-controller mutex and mailbox sequencing stay in the firmware's
+ * hands; never poke the mailbox registers directly. If the read is not
+ * available, fall back to mirroring the last mode applied through the ioctl.
+ * This attribute is read-only: it never writes firmware.
+ */
+#define ACER_PERF_PROFILE_UNKNOWN 0xff
+#define ACER_PERF_PROFILE_MAX 3
+#define ACER_EC_PATH "\\_SB.PC00.LPCB.EC"
+#define ACER_EC_ECMD "ECMD"
+#define ACER_EC_PERF_PROFILE_CMD 0xd8
+
+static const u8 acer_perf_profile_from_ec[] = { 3, 2, 0, 1, 2 };
+
+static u8 acer_perf_profile_value = ACER_PERF_PROFILE_UNKNOWN;
+static DEFINE_MUTEX(acer_perf_profile_lock);
+
+static bool acer_performance_mode_read_supported(void)
+{
+	bool alg_model = dmi_match(DMI_PRODUCT_NAME, "Acer ALG AL15G-52") ||
+		dmi_match(DMI_PRODUCT_NAME, "Acer ALG AL15G-53");
+	bool verified_bios = dmi_match(DMI_BIOS_VERSION, "1.07.01RAC2") ||
+		dmi_match(DMI_BIOS_VERSION, "1.07.01TACI1");
+
+	return dmi_match(DMI_SYS_VENDOR, "Acer") && alg_model && verified_bios;
+}
+
+/*
+ * Only the DSDT from BIOS 1.07.01TACI1 has been inspected. Restrict the
+ * firmware getter to that exact revision rather than assuming the RAC2 build
+ * uses the same EC path and ECPM table.
+ */
+static bool acer_performance_mode_hw_read_supported(void)
+{
+	return dmi_match(DMI_SYS_VENDOR, "Acer") &&
+		dmi_match(DMI_PRODUCT_NAME, "Acer ALG AL15G-53") &&
+		dmi_match(DMI_BIOS_VERSION, "1.07.01TACI1");
+}
+
+static int acer_performance_mode_read_hw(u8 *mode)
+{
+	union acpi_object argument;
+	struct acpi_object_list input;
+	struct acpi_buffer output = { ACPI_ALLOCATE_BUFFER, NULL };
+	union acpi_object *result;
+	acpi_handle ec_handle;
+	acpi_status status;
+	u8 request[8] = { 0x02, 0x80, ACER_EC_PERF_PROFILE_CMD, 0x00, 0, 0, 0, 0 };
+	u8 raw;
+
+	status = acpi_get_handle(NULL, ACER_EC_PATH, &ec_handle);
+	if (ACPI_FAILURE(status))
+		return -ENODEV;
+
+	argument.type = ACPI_TYPE_BUFFER;
+	argument.buffer.pointer = request;
+	argument.buffer.length = sizeof(request);
+	input.count = 1;
+	input.pointer = &argument;
+
+	status = acpi_evaluate_object(ec_handle, ACER_EC_ECMD, &input, &output);
+	if (ACPI_FAILURE(status)) {
+		if (output.pointer)
+			ACPI_FREE(output.pointer);
+		return -EIO;
+	}
+
+	result = output.pointer;
+	if (!result)
+		return -EIO;
+	/* A timed-out mailbox request returns a zero-filled buffer. */
+	if (result->type != ACPI_TYPE_BUFFER || !result->buffer.pointer ||
+	    result->buffer.length < 3 ||
+	    result->buffer.pointer[0] != ACER_EC_PERF_PROFILE_CMD) {
+		ACPI_FREE(output.pointer);
+		return -EIO;
+	}
+	raw = result->buffer.pointer[2];
+	ACPI_FREE(output.pointer);
+
+	if (raw >= ARRAY_SIZE(acer_perf_profile_from_ec))
+		return -ERANGE;
+	*mode = acer_perf_profile_from_ec[raw];
+	return 0;
+}
+
+void acer_performance_mode_record(u32 mode)
+{
+	if (!acer_performance_mode_read_supported() || mode > ACER_PERF_PROFILE_MAX)
+		return;
+
+	mutex_lock(&acer_perf_profile_lock);
+	acer_perf_profile_value = (u8)mode;
+	mutex_unlock(&acer_perf_profile_lock);
+}
+EXPORT_SYMBOL_GPL(acer_performance_mode_record);
+
+static ssize_t performance_mode_show(struct device *dev,
+				     struct device_attribute *attr, char *buffer)
+{
+	u8 mode;
+	int ret;
+
+	if (!acer_performance_mode_read_supported())
+		return -EOPNOTSUPP;
+
+	if (acer_performance_mode_hw_read_supported()) {
+		ret = acer_performance_mode_read_hw(&mode);
+		if (!ret)
+			return sysfs_emit(buffer, "%u\n", mode);
+		pr_info_ratelimited("performance mode firmware read failed: %d\n",
+				    ret);
+	}
+
+	mutex_lock(&acer_perf_profile_lock);
+	mode = acer_perf_profile_value;
+	mutex_unlock(&acer_perf_profile_lock);
+
+	if (mode == ACER_PERF_PROFILE_UNKNOWN)
+		return sysfs_emit(buffer, "unknown\n");
+	return sysfs_emit(buffer, "%u\n", mode);
+}
+static DEVICE_ATTR_RO(performance_mode);
+
+static int acer_performance_mode_add_read_attribute(struct device *dev)
+{
+	if (!acer_performance_mode_read_supported())
+		return 0;
+	return device_create_file(dev, &dev_attr_performance_mode);
+}
+
+static void acer_performance_mode_remove_read_attribute(struct device *dev)
+{
+	if (dev && acer_performance_mode_read_supported())
+		device_remove_file(dev, &dev_attr_performance_mode);
+}
 
 static int acer_acpi_evaluate(struct acpi_device *device, u8 cmd, u32 arg, union acpi_object **result)
 {
@@ -117,13 +335,23 @@ struct acer_interface_t acer_acpi_interface = {
 static int acer_acpi_attach(struct acpi_device *device, struct device *owner)
 {
 	struct acer_acpi_driver_data_t *driver_data;
+	int ret;
 
 	driver_data = devm_kzalloc(owner, sizeof(*driver_data), GFP_KERNEL);
 	if (!driver_data)
 		return -ENOMEM;
 
 	driver_data->adev = device;
+	driver_data->dev = owner;
 	driver_data->acer_interface = &acer_acpi_interface;
+	ret = acer_flexicharge_add_read_attribute(owner);
+	if (ret)
+		return ret;
+	ret = acer_performance_mode_add_read_attribute(owner);
+	if (ret) {
+		acer_flexicharge_remove_read_attribute(owner);
+		return ret;
+	}
 
 	active_driver_data = driver_data;
 
@@ -141,6 +369,10 @@ static int acer_acpi_attach(struct acpi_device *device, struct device *owner)
 static void acer_acpi_detach(void)
 {
 	pr_debug("acer_acpi driver remove\n");
+	if (active_driver_data) {
+		acer_flexicharge_remove_read_attribute(active_driver_data->dev);
+		acer_performance_mode_remove_read_attribute(active_driver_data->dev);
+	}
 	acer_keyboard_remove_interface(&acer_acpi_interface);
 	active_driver_data = NULL;
 }
@@ -205,7 +437,16 @@ static int acer_acpi_probe(struct platform_device *pdev)
 	if (!driver_data)
 		return -ENOMEM;
 	driver_data->adev = adev;
+	driver_data->dev = &pdev->dev;
 	driver_data->acer_interface = &acer_acpi_interface;
+	ret = acer_flexicharge_add_read_attribute(&pdev->dev);
+	if (ret)
+		return ret;
+	ret = acer_performance_mode_add_read_attribute(&pdev->dev);
+	if (ret) {
+		acer_flexicharge_remove_read_attribute(&pdev->dev);
+		return ret;
+	}
 
 	ret = devm_acpi_install_notify_handler(&pdev->dev, ACPI_ALL_NOTIFY,
 					       acer_acpi_notify_handler, driver_data);

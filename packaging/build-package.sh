@@ -22,6 +22,15 @@ command -v meson >/dev/null
 command -v cargo >/dev/null
 command -v nfpm >/dev/null
 
+APP_VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$ROOT_DIR/gui/Cargo.toml" | head -n 1)"
+VERSION="${VERSION:-$APP_VERSION}"
+DKMS_NAME="$(sed -n 's/^PACKAGE_NAME=//p' "$ROOT_DIR/driver/dkms.conf" | head -n 1)"
+DKMS_VERSION="$(sed -n 's/^PACKAGE_VERSION=//p' "$ROOT_DIR/driver/dkms.conf" | head -n 1)"
+if [[ -z "$DKMS_NAME" || -z "$DKMS_VERSION" ]]; then
+    echo "Could not read the DKMS package name/version from driver/dkms.conf" >&2
+    exit 1
+fi
+
 rm -rf "$STAGE" "$BUILD_ROOT/meson"
 mkdir -p "$STAGE" "$BUILD_ROOT" "$ROOT_DIR/dist"
 
@@ -40,14 +49,21 @@ CARGO_TARGET_DIR="$BUILD_ROOT/cargo" \
 cargo build --release --manifest-path "$ROOT_DIR/gui/Cargo.toml"
 
 install -Dm755 "$BUILD_ROOT/cargo/release/acer-control-daemon" "$STAGE/usr/bin/acer-control-daemon"
-install -Dm755 "$BUILD_ROOT/cargo/release/acer-control-center" "$STAGE/usr/bin/acer-control-center"
-install -d "$STAGE/usr/share/acer-control-center"
-cp -a "$ROOT_DIR/gui/resources/." "$STAGE/usr/share/acer-control-center/"
-install -d "$STAGE/usr/src/acer-keyboard-0.1.0"
-cp -a "$ROOT_DIR/driver/Makefile" "$ROOT_DIR/driver/dkms.conf" "$ROOT_DIR/driver/src" "$ROOT_DIR/driver/include" "$STAGE/usr/src/acer-keyboard-0.1.0/"
+install -Dm755 "$BUILD_ROOT/cargo/release/acerctl" "$STAGE/usr/bin/acerctl"
+cat > "$STAGE/usr/bin/acer-control-center" <<'EOF'
+#!/bin/sh
+exec /usr/bin/acerctl "$@"
+EOF
+chmod 0755 "$STAGE/usr/bin/acer-control-center"
+install -d "$STAGE/usr/share/acerctl"
+cp -a "$ROOT_DIR/gui/resources/." "$STAGE/usr/share/acerctl/"
+install -d "$STAGE/usr/src/$DKMS_NAME-$DKMS_VERSION"
+cp -a "$ROOT_DIR/driver/Makefile" "$ROOT_DIR/driver/dkms.conf" "$ROOT_DIR/driver/src" "$ROOT_DIR/driver/include" "$STAGE/usr/src/$DKMS_NAME-$DKMS_VERSION/"
 
-VERSION="${VERSION:-2.0.0}" \
+VERSION="$VERSION" \
 LIB_SUBDIR="$LIB_SUBDIR" \
+DKMS_NAME="$DKMS_NAME" \
+DKMS_VERSION="$DKMS_VERSION" \
 nfpm package --config "$ROOT_DIR/packaging/nfpm.yaml" --packager "$FORMAT" --target "$ROOT_DIR/dist"
 
 echo "Built $FORMAT package(s) in $ROOT_DIR/dist"

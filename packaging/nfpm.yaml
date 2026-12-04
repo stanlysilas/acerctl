@@ -1,4 +1,4 @@
-name: acer-control-center
+name: acerctl
 arch: amd64
 platform: linux
 version: ${VERSION}
@@ -6,11 +6,17 @@ release: "1"
 section: utils
 priority: optional
 maintainer: Stanly Silas <vstanlysilas@gmail.com>
-description: Native Linux control center and DKMS driver for supported Acer gaming laptops.
+description: Native Linux control utility and DKMS driver for supported Acer gaming laptops.
 vendor: Stanly Silas
 homepage: https://github.com/stanlysilas/acer-control-center
 license: GPL-3.0-or-later
+replaces:
+  - acer-control-center
+conflicts:
+  - acer-control-center
 contents:
+  - src: target/package-stage/usr/bin/acerctl
+    dst: /usr/bin/acerctl
   - src: target/package-stage/usr/bin/acer-control-center
     dst: /usr/bin/acer-control-center
   - src: target/package-stage/usr/bin/acer-control-daemon
@@ -18,37 +24,47 @@ contents:
   - src: target/package-stage/usr/${LIB_SUBDIR}/libacercontrol.so*
     dst: /usr/${LIB_SUBDIR}/
     expand: true
-  - src: target/package-stage/usr/share/acer-control-center/
-    dst: /usr/share/acer-control-center
+  - src: target/package-stage/usr/share/acerctl/
+    dst: /usr/share/acerctl
     type: tree
-  - src: target/package-stage/usr/src/acer-keyboard-0.1.0/
-    dst: /usr/src/acer-keyboard-0.1.0
+  - src: target/package-stage/usr/src/${DKMS_NAME}-${DKMS_VERSION}/
+    dst: /usr/src/${DKMS_NAME}-${DKMS_VERSION}
     type: tree
   - src: packaging/systemd/acer-control-daemon.service
     dst: /usr/lib/systemd/system/acer-control-daemon.service
   - src: packaging/udev/99-acercontrol.rules
     dst: /etc/udev/rules.d/99-acercontrol.rules
     type: config|noreplace
-  - src: packaging/modules-load/acer-control-center.conf
-    dst: /usr/lib/modules-load.d/acer-control-center.conf
+  - src: packaging/modules-load/acerctl.conf
+    dst: /usr/lib/modules-load.d/acerctl.conf
+  - src: packaging/initramfs/dracut/90-acerctl.conf
+    dst: /usr/lib/dracut/dracut.conf.d/90-acerctl.conf
+  - src: packaging/initramfs/initramfs-tools/acerctl
+    dst: /usr/share/initramfs-tools/modules.d/acerctl
+  - src: packaging/initramfs/mkinitcpio/acerctl.conf
+    dst: /etc/mkinitcpio.conf.d/acerctl.conf
   - src: packaging/dbus/io.github.stanlysilas.AcerControl.conf
     dst: /usr/share/dbus-1/system.d/io.github.stanlysilas.AcerControl.conf
-  - src: packaging/desktop/acer-control-center.desktop
-    dst: /usr/share/applications/acer-control-center.desktop
-  - src: gui/resources/icons/acer-control-center.svg
-    dst: /usr/share/icons/hicolor/scalable/apps/acer-control-center.svg
-  - src: gui/resources/icons/acer-control-center.png
-    dst: /usr/share/icons/hicolor/128x128/apps/acer-control-center.png
+  - src: packaging/desktop/acerctl.desktop
+    dst: /usr/share/applications/acerctl.desktop
+  - src: gui/resources/icons/acerctl.png
+    dst: /usr/share/icons/hicolor/128x128/apps/acerctl.png
+  - src: gui/resources/icons/acerctl.png
+    dst: /usr/share/icons/hicolor/256x256/apps/acerctl.png
   - src: LICENSE
-    dst: /usr/share/licenses/acer-control-center/LICENSE
+    dst: /usr/share/licenses/acerctl/LICENSE
   - src: README.md
-    dst: /usr/share/doc/acer-control-center/README.md
+    dst: /usr/share/doc/acerctl/README.md
   - src: packaging/scripts/postinstall.sh
-    dst: /usr/share/acer-control-center/package-postinstall
+    dst: /usr/share/acerctl/package-postinstall
     file_info:
       mode: 0755
   - src: packaging/scripts/postremove.sh
-    dst: /usr/share/acer-control-center/package-postremove
+    dst: /usr/share/acerctl/package-postremove
+    file_info:
+      mode: 0755
+  - src: packaging/scripts/rebuild-initramfs.sh
+    dst: /usr/share/acerctl/rebuild-initramfs.sh
     file_info:
       mode: 0755
 scripts:
@@ -95,5 +111,7 @@ rpm:
   arch: x86_64
 archlinux:
   arch: x86_64
-  pkgbase: acer-control-center
+  pkgbase: acerctl
   packager: Stanly Silas <vstanlysilas@gmail.com>
+  scripts:
+    postupgrade: packaging/scripts/postupgrade.sh

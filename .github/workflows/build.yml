@@ -28,7 +28,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Check installer scripts
-        run: bash -n install.sh uninstall.sh packaging/build-package.sh packaging/scripts/postinstall.sh packaging/scripts/postremove.sh
+        run: bash -n install.sh uninstall.sh packaging/build-package.sh packaging/scripts/postinstall.sh packaging/scripts/postremove.sh packaging/scripts/rebuild-initramfs.sh
 
       - name: Build kernel driver
         working-directory: driver
@@ -82,10 +82,21 @@ jobs:
       - name: Install nFPM
         run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.47.0
 
+      - name: Resolve package version
+        id: package-version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' gui/Cargo.toml | head -n 1)"
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
       - name: Build ${{ matrix.format }} package
         env:
           LIBDIR: ${{ matrix.libdir }}
-          VERSION: 2.0.0
+          VERSION: ${{ steps.package-version.outputs.value }}
         run: |
           export PATH="$(go env GOPATH)/bin:$PATH"
           packaging/build-package.sh "${{ matrix.format }}"
@@ -95,14 +106,31 @@ jobs:
           FORMAT: ${{ matrix.format }}
         run: |
           case "$FORMAT" in
-            deb) dpkg-deb --info dist/*.deb ;;
+            deb)
+              dpkg-deb --info dist/*.deb
+              test "$(dpkg-deb --field dist/*.deb Package)" = acerctl
+              dpkg-deb --field dist/*.deb Conflicts | grep -q acer-control-center
+              ;;
             rpm)
               sudo apt-get install -y rpm
               rpm -qp --info dist/*.rpm
+              test "$(rpm -qp --qf '%{NAME}' dist/*.rpm)" = acerctl
+              rpm -qp --obsoletes dist/*.rpm | grep -q acer-control-center
               ;;
             archlinux)
-              tar --zstd -tf dist/*.pkg.tar.zst | grep -q '\.PKGINFO$'
+              tar --zstd -xOf dist/*.pkg.tar.zst .PKGINFO | grep -Fxq 'pkgname = acerctl'
+              tar --zstd -xOf dist/*.pkg.tar.zst .PKGINFO | grep -Fq 'replaces = acer-control-center'
               ;;
+          esac
+
+      - name: Verify lifecycle hooks are packaged
+        env:
+          FORMAT: ${{ matrix.format }}
+        run: |
+          case "$FORMAT" in
+            deb) dpkg-deb --ctrl-tarfile dist/*.deb | tar -tf - | grep -Eq 'postinst|postrm' ;;
+            rpm) rpm -qp --scripts dist/*.rpm | grep -Eq 'posttrans|postinstall|postun' ;;
+            archlinux) tar --zstd -xOf dist/*.pkg.tar.zst .INSTALL | grep -q 'post_upgrade' ;;
           esac
 
       - name: Upload package
@@ -130,6 +158,6 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          name: Acer Control Center ${{ github.ref_name }}
+          name: Acer Ctl ${{ github.ref_name }}
           generate_release_notes: true
           files: dist/*

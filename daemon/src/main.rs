@@ -10,12 +10,13 @@ mod sysfs;
 mod models;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{bail, Result};
 use backend::HardwareBackend;
 use dbus::AcerControlDBus;
 use hardware::HardwarePlatform;
-use models::alg_al15g_53::AlgAl15g53Backend;
+use models::alg_family::AlgFamilyBackend;
 use service::AcerService;
 use zbus::connection::Builder;
 
@@ -55,9 +56,9 @@ async fn main() -> Result<()> {
     }
 
     let backend = match hardware.platform {
-        HardwarePlatform::AlgAl15g53 => {
+        HardwarePlatform::AlgFamily => {
             Arc::new(
-                    AlgAl15g53Backend::new()
+                    AlgFamilyBackend::new()
                         .map_err(anyhow::Error::msg)?
                 )
         }
@@ -84,14 +85,29 @@ async fn main() -> Result<()> {
         .name("io.github.stanlysilas.AcerControl")?
         .serve_at(
             "/io/github/stanlysilas/AcerControl",
-            AcerControlDBus::new(service),
+            AcerControlDBus::new(service.clone()),
         )?
         .build()
         .await?;
 
-    println!("Acer Control Daemon started.");
+    println!("Acer Ctl daemon started.");
 
-    std::future::pending::<()>().await;
+    let watchdog_service = service.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(2));
+        loop {
+            interval.tick().await;
+            let service = watchdog_service.clone();
+            let _ = tokio::task::spawn_blocking(move || service.fan_curve_tick()).await;
+        }
+    });
+
+    let mut sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let mut sigint = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())?;
+    tokio::select! {
+        _ = sigterm.recv() => {},
+        _ = sigint.recv() => {},
+    }
 
     Ok(())
 }

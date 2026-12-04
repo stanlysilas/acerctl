@@ -34,7 +34,7 @@
 
 MODULE_DESCRIPTION("Hardware interface for Acer laptops");
 MODULE_AUTHOR("Stanly Silas <vstanlysilas@gmail.com>");
-MODULE_VERSION("0.1.0");
+MODULE_VERSION("0.1.1");
 MODULE_LICENSE("GPL");
 
 MODULE_ALIAS_ACER_INTERFACES();
@@ -166,6 +166,43 @@ static long acer_ioctl_interface(struct file *file, unsigned int cmd, unsigned l
 		            return status;
 
 	                break;
+		case W_CL_FAN_MANUAL: {
+			u8 cpu_pwm, gpu_pwm;
+			u32 system_fan = 0;
+
+			if (copy_from_user(&argument, (void __user *)arg,
+					   sizeof(argument)))
+				return -EFAULT;
+			cpu_pwm = argument & 0xff;
+			gpu_pwm = (argument >> 8) & 0xff;
+			/* Keep a 20% floor to avoid stalling either fan. */
+			if (cpu_pwm < 51 || gpu_pwm < 51)
+				return -EINVAL;
+
+			status = acer_evaluate_method(ACER_CMD_GET_FANINFO3, 0,
+						      &system_fan);
+			if (status)
+				return status;
+			argument = cpu_pwm | ((u32)gpu_pwm << 8) |
+				   ((system_fan & 0xff) << 16);
+			status = acer_evaluate_method(ACER_CMD_SET_FANSPEED_VALUE,
+					      argument, &result);
+			if (status)
+				return status;
+			msleep(100);
+			break;
+		}
+		case W_CL_FAN_MANUAL_AUTO: {
+			int32_t auto_mask = 0x0f;
+			if (copy_from_user(&argument, (void __user *)arg,
+					   sizeof(argument)))
+				return -EFAULT;
+			status = acer_evaluate_method(ACER_CMD_SET_FANSPEED_AUTO,
+					      auto_mask, &result);
+			if (status)
+				return status;
+			break;
+		}
 		case W_CL_WEBCAM_SW:
 			copy_result = copy_from_user(&argument, (int32_t *) arg, sizeof(argument));
 			status = acer_evaluate_method(ACER_CMD_GET_WEBCAM_SW, 0, &result);
@@ -185,8 +222,12 @@ static long acer_ioctl_interface(struct file *file, unsigned int cmd, unsigned l
 			break;
 		case W_CL_PERF_PROFILE:
 			copy_result = copy_from_user(&argument, (int32_t *) arg, sizeof(argument));
+			if (copy_result)
+				return -EFAULT;
 			acer_arg = (ACER_CMD_OPT_SUB_SET_PERF_PROF << 0x18) | (argument & 0xff);
-			acer_evaluate_method(ACER_CMD_OPT, acer_arg, &result);
+			status = acer_evaluate_method(ACER_CMD_OPT, acer_arg, &result);
+			if (!status)
+				acer_performance_mode_record(argument & 0xff);
 			break;
 	}
 

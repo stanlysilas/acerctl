@@ -1,5 +1,5 @@
 [Unit]
-Description=Acer Control Daemon
+Description=Acer Ctl hardware daemon
 After=dbus.service
 
 [Service]

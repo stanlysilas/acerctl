@@ -52,13 +52,13 @@ void acer_leds_set_color_extern(u32 color);
 #include <linux/delay.h>
 
 #define ACER_KBD_BRIGHTNESS_MAX			        0xff
-#define ACER_KBD_BRIGHTNESS_DEFAULT			0x00
+#define ACER_KBD_BRIGHTNESS_DEFAULT			ACER_KBD_BRIGHTNESS_MAX
 
 #define ACER_KBD_BRIGHTNESS_WHITE_MAX			0x02 // White only keyboards can only be off, half, or full brightness
-#define ACER_KBD_BRIGHTNESS_WHITE_DEFAULT		0x00
+#define ACER_KBD_BRIGHTNESS_WHITE_DEFAULT		ACER_KBD_BRIGHTNESS_WHITE_MAX
 
 #define ACER_KBD_BRIGHTNESS_WHITE_MAX_5		        0x05 // Devices <= Intel 7th gen had a different white control with 5 brightness values + off
-#define ACER_KBD_BRIGHTNESS_WHITE_MAX_5_DEFAULT	        0x00
+#define ACER_KBD_BRIGHTNESS_WHITE_MAX_5_DEFAULT	        ACER_KBD_BRIGHTNESS_WHITE_MAX_5
 
 #define ACER_KB_COLOR_DEFAULT_RED			0xff
 #define ACER_KB_COLOR_DEFAULT_GREEN			0xff

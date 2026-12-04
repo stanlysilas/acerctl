@@ -73,7 +73,7 @@ for support, bug reports, feature requests, and project announcements.
 Clone the repository
 
 ```bash
-git clone https://github.com/stanlysilas/acer-control-center.git
+git clone https://github.com/stanlysilas/acerctl.git
 cd acer-control-center
 sudo ./install.sh
 ```
@@ -81,7 +81,7 @@ sudo ./install.sh
 or
 
 ```bash
-wget https://raw.githubusercontent.com/stanlysilas/acer-control-center/master/install.sh
+wget https://raw.githubusercontent.com/stanlysilas/acerctl/master/install.sh
 chmod +x install.sh
 sudo ./install.sh
 ```

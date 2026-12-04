@@ -1,7 +1,9 @@
 use crate::animation::HardwareAnimationBackend;
 use crate::backend::{HardwareBackend, HardwareCapabilities};
 use crate::ffi;
-use crate::state::{StateStore, UserState};
+use crate::models::flexicharger;
+use crate::models::performance;
+use crate::state::{StateStore, UserState, DEFAULT_FAN_CURVE};
 use crate::sysfs::SysfsBackend;
 
 use std::os::raw::c_int;
@@ -10,23 +12,26 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-pub struct AlgAl15g53Backend {
+pub struct AlgFamilyBackend {
     inner: SysfsBackend,
     context: *mut ffi::AcerContext,
     current_color: Arc<Mutex<(u8, u8, u8)>>,
     animation_running: Arc<AtomicBool>,
     saved_brightness: AtomicU8,
     fan_max: AtomicBool,
+    fan_curve: AtomicBool,
+    fan_control_lock: Mutex<()>,
+    fan_curve_points: Mutex<Option<[u8; 8]>>,
     animation_thread: Mutex<Option<JoinHandle<()>>>,
     state: StateStore,
 }
 
-impl AlgAl15g53Backend {
+impl AlgFamilyBackend {
     pub fn new() -> Result<Self, String> {
         let context = unsafe { ffi::acer_open() };
 
         if context.is_null() {
-            return Err("Failed to open Acer Control Center context".into());
+            return Err("Failed to open Acer Ctl hardware context".into());
         }
 
         let inner = SysfsBackend::new();
@@ -61,18 +66,26 @@ impl AlgAl15g53Backend {
             animation_running: Arc::new(AtomicBool::new(false)),
             saved_brightness: AtomicU8::new(restored.brightness),
             fan_max: AtomicBool::new(restored.fan_max),
+            fan_curve: AtomicBool::new(false),
+            fan_control_lock: Mutex::new(()),
+            fan_curve_points: Mutex::new(Some(restored.fan_curve_points)),
             animation_thread: Mutex::new(None),
             state,
         };
 
         if saved.is_some() {
-            let fan_result = if restored.fan_max {
+            let fan_result = if restored.fan_curve {
+                backend.set_fan_curve(restored.fan_curve_points)
+            } else if restored.fan_max {
                 backend.set_fan_max()
             } else {
                 backend.set_fan_auto()
             };
             if let Err(error) = fan_result {
                 eprintln!("Could not restore the saved fan mode: {error}");
+                if restored.fan_curve {
+                    let _ = backend.set_fan_auto();
+                }
             }
         }
         if restored.breathing {
@@ -109,6 +122,12 @@ impl AlgAl15g53Backend {
             b: color.2,
             brightness: self.saved_brightness.load(Ordering::Relaxed),
             fan_max: self.fan_max.load(Ordering::Relaxed),
+            fan_curve: self.fan_curve.load(Ordering::Relaxed),
+            fan_curve_points: self
+                .fan_curve_points
+                .lock()
+                .map(|points| points.unwrap_or(DEFAULT_FAN_CURVE))
+                .unwrap_or(DEFAULT_FAN_CURVE),
             breathing: self.animation_running.load(Ordering::Relaxed),
         })
     }
@@ -125,12 +144,38 @@ impl AlgAl15g53Backend {
             ((color.2 as u16 * scale) / 100) as u8,
         )
     }
+
+    fn stop_fan_curve(&self) {
+        self.fan_curve.store(false, Ordering::Relaxed);
+    }
+
+    fn apply_curve_points(&self, points: [u8; 8]) -> Result<(), String> {
+        validate_fan_curve(&points)?;
+        let cpu_temp = self.get_cpu_temperature()?;
+        let gpu_temp = self.get_gpu_temperature()?;
+        if cpu_temp >= 90 {
+            return Err(format!("CPU is {cpu_temp}°C; custom fan control is disabled at 90°C"));
+        }
+        let cpu_duty = curve_duty(&points[0..4], cpu_temp);
+        let gpu_duty = curve_duty(&points[4..8], gpu_temp);
+        let result = unsafe {
+            ffi::acer_fan_set_manual(self.context, cpu_duty as c_int, gpu_duty as c_int)
+        };
+        if result < 0 {
+            return Err(format!("Manual fan command failed ({result})"));
+        }
+        Ok(())
+    }
 }
 
-impl Drop for AlgAl15g53Backend {
+impl Drop for AlgFamilyBackend {
     fn drop(&mut self) {
         self.animation_running
             .store(false, Ordering::SeqCst);
+
+        if self.fan_curve.load(Ordering::Relaxed) && !self.context.is_null() {
+            unsafe { ffi::acer_fan_manual_auto(self.context); }
+        }
 
         if let Ok(mut handle) = self.animation_thread.lock() {
             if let Some(thread) = handle.take() {
@@ -146,17 +191,17 @@ impl Drop for AlgAl15g53Backend {
     }
 }
 
-unsafe impl Send for AlgAl15g53Backend {}
-unsafe impl Sync for AlgAl15g53Backend {}
+unsafe impl Send for AlgFamilyBackend {}
+unsafe impl Sync for AlgFamilyBackend {}
 
-impl Default for AlgAl15g53Backend {
+impl Default for AlgFamilyBackend {
     fn default() -> Self {
         Self::new()
-            .expect("Failed to initialize ALG AL15G-53 backend")
+            .expect("Failed to initialize ALG family backend")
     }
 }
 
-impl HardwareBackend for AlgAl15g53Backend {
+impl HardwareBackend for AlgFamilyBackend {
     fn capabilities(&self) -> HardwareCapabilities {
         HardwareCapabilities {
             rgb_keyboard: true,
@@ -235,6 +280,13 @@ impl HardwareBackend for AlgAl15g53Backend {
         self.save_current_state()
     }
 
+    fn set_keyboard_color_transient(&self, r: u8, g: u8, b: u8) -> Result<(), String> {
+        if self.animation_running.load(Ordering::Relaxed) {
+            return Err("Breathing is active".into());
+        }
+        self.inner.set_keyboard_color(r, g, b)
+    }
+
     fn get_cpu_temperature(&self) -> Result<i32, String> {
         let mut temperature: c_int = 0;
 
@@ -273,7 +325,17 @@ impl HardwareBackend for AlgAl15g53Backend {
         Ok(temperature)
     }
 
+    fn get_flexicharger_status(&self) -> Result<(bool, u8, u8, Vec<u8>, Vec<u8>), String> {
+        flexicharger::read_status()
+    }
+
+    fn get_performance_mode(&self) -> Result<Option<u8>, String> {
+        performance::read_status()
+    }
+
     fn set_fan_max(&self) -> Result<(), String> {
+        let _control = self.fan_control_lock.lock().map_err(|_| "Fan control lock failed".to_string())?;
+        self.stop_fan_curve();
         let result = unsafe {
             ffi::acer_fan_max(self.context)
         };
@@ -285,13 +347,15 @@ impl HardwareBackend for AlgAl15g53Backend {
         }
 
         self.fan_max.store(true, Ordering::Relaxed);
+        self.fan_curve.store(false, Ordering::Relaxed);
         self.save_current_state()
     }
 
     fn set_fan_auto(&self) -> Result<(), String> {
-        let result = unsafe {
-            ffi::acer_fan_auto(self.context)
-        };
+        let _control = self.fan_control_lock.lock().map_err(|_| "Fan control lock failed".to_string())?;
+        let was_curve = self.fan_curve.load(Ordering::Relaxed);
+        self.stop_fan_curve();
+        let result = unsafe { if was_curve { ffi::acer_fan_manual_auto(self.context) } else { ffi::acer_fan_auto(self.context) } };
 
         if result < 0 {
             return Err(
@@ -300,15 +364,97 @@ impl HardwareBackend for AlgAl15g53Backend {
         }
 
         self.fan_max.store(false, Ordering::Relaxed);
+        self.fan_curve.store(false, Ordering::Relaxed);
         self.save_current_state()
+    }
+
+    fn set_fan_curve(&self, points: [u8; 8]) -> Result<(), String> {
+        let _control = self.fan_control_lock.lock().map_err(|_| "Fan control lock failed".to_string())?;
+        self.apply_curve_points(points)?;
+        *self.fan_curve_points.lock().map_err(|_| "Fan curve state lock failed".to_string())? = Some(points);
+        self.fan_max.store(false, Ordering::Relaxed);
+        self.fan_curve.store(true, Ordering::Relaxed);
+        self.save_current_state()
+    }
+
+    fn get_fan_curve_points(&self) -> [u8; 8] {
+        self.fan_curve_points
+            .lock()
+            .map(|points| points.unwrap_or(DEFAULT_FAN_CURVE))
+            .unwrap_or(DEFAULT_FAN_CURVE)
+    }
+
+    fn fan_curve_tick(&self) {
+        let Ok(_control) = self.fan_control_lock.lock() else { return; };
+        if !self.fan_curve.load(Ordering::Relaxed) {
+            return;
+        }
+        let points = self.fan_curve_points.lock().ok().and_then(|points| *points);
+        let Some(points) = points else {
+            self.stop_fan_curve();
+            return;
+        };
+        if let Err(error) = self.apply_curve_points(points) {
+            eprintln!("Fan curve stopped: {error}; restoring firmware fan control");
+            let result = unsafe { ffi::acer_fan_manual_auto(self.context) };
+            if result < 0 {
+                eprintln!("Could not restore automatic fan control ({result})");
+            }
+            self.fan_curve.store(false, Ordering::Relaxed);
+            self.fan_max.store(false, Ordering::Relaxed);
+            let _ = self.save_current_state();
+        }
     }
 
     fn fan_max_selected(&self) -> bool {
         self.fan_max.load(Ordering::Relaxed)
     }
+
+    fn fan_curve_selected(&self) -> bool {
+        self.fan_curve.load(Ordering::Relaxed)
+    }
 }
 
-impl HardwareAnimationBackend for AlgAl15g53Backend {
+fn validate_fan_curve(points: &[u8; 8]) -> Result<(), String> {
+    for channel in points.chunks_exact(4) {
+        if !(30..=99).contains(&channel[0]) || !(31..=100).contains(&channel[2]) || channel[2] <= channel[0] {
+            return Err("Curve temperatures must increase from 30°C through 100°C".into());
+        }
+        if !(20..=100).contains(&channel[1]) || !(20..=100).contains(&channel[3]) || channel[3] < channel[1] {
+            return Err("Curve duties must increase from 20% through 100%".into());
+        }
+    }
+    Ok(())
+}
+
+fn curve_duty(points: &[u8], temperature: i32) -> u8 {
+    let (t1, d1, t2, d2) = (points[0] as i32, points[1] as i32, points[2] as i32, points[3] as i32);
+    if temperature <= t1 { return d1 as u8; }
+    if temperature >= t2 { return d2 as u8; }
+    let numerator = (temperature - t1) * (d2 - d1);
+    (d1 + (numerator + (t2 - t1) / 2) / (t2 - t1)).clamp(20, 100) as u8
+}
+
+#[cfg(test)]
+mod fan_curve_tests {
+    use super::{curve_duty, validate_fan_curve};
+
+    #[test]
+    fn curve_interpolates_and_holds_endpoints() {
+        let curve = [40, 30, 80, 90];
+        assert_eq!(curve_duty(&curve, 20), 30);
+        assert_eq!(curve_duty(&curve, 60), 60);
+        assert_eq!(curve_duty(&curve, 90), 90);
+    }
+
+    #[test]
+    fn curve_rejects_decreasing_duty() {
+        let curve = [40, 60, 80, 55, 40, 30, 80, 90];
+        assert!(validate_fan_curve(&curve).is_err());
+    }
+}
+
+impl HardwareAnimationBackend for AlgFamilyBackend {
     fn start_breathing(&self) -> Result<(), String> {
         self.stop_animation_internal();
 

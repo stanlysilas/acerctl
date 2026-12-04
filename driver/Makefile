@@ -34,8 +34,8 @@ install:
 	make -C $(KDIR) M=$(PWD) modules_install
 
 # Package version and name from dkms.conf
-VER := $(shell sed -n 's/^PACKAGE_VERSION=\([^\n]*\)/\1/p' dkms.conf 2>&1 /dev/null)
-MODULE_NAME := $(shell sed -n 's/^PACKAGE_NAME=\([^\n]*\)/\1/p' dkms.conf 2>&1 /dev/null)
+VER := $(shell sed -n 's/^PACKAGE_VERSION=//p' dkms.conf | head -n 1)
+MODULE_NAME := $(shell sed -n 's/^PACKAGE_NAME=//p' dkms.conf | head -n 1)
 
 dkmsinstall:
 	cp -R . /usr/src/$(MODULE_NAME)-$(VER)

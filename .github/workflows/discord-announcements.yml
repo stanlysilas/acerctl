@@ -1,0 +1,145 @@
+name: Discord Announcements
+
+on:
+  workflow_run:
+    workflows: ["Build and Package"]
+    types: [completed]
+    branches:
+      - "**"
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Target branch label for manual announcement"
+        required: false
+        default: "website"
+        type: string
+      note:
+        description: "Optional message note"
+        required: false
+        default: "Manual announcement trigger"
+        type: string
+
+jobs:
+  announce:
+    if: >-
+      github.event_name == 'release' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post Discord announcement
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOW_RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WORKFLOW_RUN_URL: ${{ github.event.workflow_run.html_url }}
+          WORKFLOW_RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW_RUN_TITLE: ${{ github.event.workflow_run.display_title }}
+          MANUAL_BRANCH: ${{ inputs.branch }}
+          MANUAL_NOTE: ${{ inputs.note }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.event.workflow_run.triggering_actor || github.actor }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_NAME: ${{ github.event.release.name }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+          WEBHOOK_ANNOUNCEMENTS: ${{ secrets.DISCORD_WEBHOOK_ANNOUNCEMENTS }}
+        run: |
+          node -e '
+            const {
+              EVENT_NAME, WORKFLOW_RUN_BRANCH, WORKFLOW_RUN_URL,
+              WORKFLOW_RUN_SHA, WORKFLOW_RUN_TITLE, MANUAL_BRANCH, MANUAL_NOTE,
+              REPO, ACTOR, RELEASE_TAG, RELEASE_NAME, RELEASE_URL, RELEASE_BODY,
+              WEBHOOK_ANNOUNCEMENTS
+            } = process.env;
+
+            if (!WEBHOOK_ANNOUNCEMENTS) {
+              console.log("DISCORD_WEBHOOK_ANNOUNCEMENTS secret is not set; skipping.");
+              process.exit(0);
+            }
+
+            let payload = null;
+
+            if (EVENT_NAME === "release") {
+              const notes = (RELEASE_BODY || "").slice(0, 1200);
+              payload = {
+                embeds: [{
+                  title: `New Release: ${RELEASE_NAME || RELEASE_TAG} (${RELEASE_TAG})`,
+                  url: RELEASE_URL,
+                  description: notes || `Published ${RELEASE_TAG} for ${REPO}.`,
+                  color: 0xffffff,
+                  footer: { text: `${REPO} · by ${ACTOR}` }
+                }]
+              };
+            } else if (EVENT_NAME === "workflow_dispatch") {
+              const branch = (MANUAL_BRANCH || "manual").trim();
+              const isWebsite = branch === "website";
+              const isRust = branch === "master" || branch.startsWith("maintenance/");
+              const title = isWebsite
+                ? "Website Update (`website`)"
+                : isRust
+                  ? `Rust App Update (\`${branch}\`)`
+                  : `Manual Update (\`${branch}\`)`;
+
+              payload = {
+                embeds: [{
+                  title,
+                  url: `https://github.com/${REPO}/tree/${encodeURIComponent(branch)}`,
+                  description: MANUAL_NOTE || "Manual announcement trigger",
+                  color: 0xe5e5e5,
+                  footer: { text: `${REPO}@${branch} · manual by ${ACTOR}` }
+                }]
+              };
+            } else if (EVENT_NAME === "workflow_run") {
+              const branch = WORKFLOW_RUN_BRANCH || "unknown";
+              const shortSha = (WORKFLOW_RUN_SHA || "").slice(0, 7);
+              const summary = WORKFLOW_RUN_TITLE || "Build and Package passed";
+
+              if (branch === "website") {
+                payload = {
+                  embeds: [{
+                    title: "Website Update (`website`)",
+                    url: WORKFLOW_RUN_URL,
+                    description: `${summary}${shortSha ? ` (\`${shortSha}\`)` : ""}`,
+                    color: 0xe5e5e5,
+                    footer: { text: `${REPO}@${branch} · ${ACTOR}` }
+                  }]
+                };
+              } else if (branch === "master" || branch.startsWith("maintenance/")) {
+                payload = {
+                  embeds: [{
+                    title: `Rust App Update (\`${branch}\`)`,
+                    url: WORKFLOW_RUN_URL,
+                    description: `${summary}${shortSha ? ` (\`${shortSha}\`)` : ""}`,
+                    color: 0xd4d4d4,
+                    footer: { text: `${REPO}@${branch} · ${ACTOR}` }
+                  }]
+                };
+              } else {
+                payload = {
+                  embeds: [{
+                    title: `Branch Update (\`${branch}\`)`,
+                    url: WORKFLOW_RUN_URL,
+                    description: `${summary}${shortSha ? ` (\`${shortSha}\`)` : ""}`,
+                    color: 0xc4c4c4,
+                    footer: { text: `${REPO}@${branch} · ${ACTOR}` }
+                  }]
+                };
+              }
+            }
+
+            if (!payload) {
+              console.log("No payload generated; skipping.");
+              process.exit(0);
+            }
+
+            fetch(WEBHOOK_ANNOUNCEMENTS, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            }).then((res) => {
+              if (!res.ok) throw new Error(`Discord webhook failed: ${res.status}`);
+              console.log("Announcement sent.");
+            });
+          '

@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use ksni::blocking::{Handle, TrayMethods};
 use ksni::{Icon, MenuItem, Tray};
-use crate::{instance, keyboard_idle, libacercontrol::dbus::AcerControlDBus};
+use crate::{instance, keyboard_idle, system_controls, libacercontrol::dbus::AcerControlDBus};
 use std::time::Duration;
 
 static ACTIVATE_REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -13,19 +13,19 @@ struct ControlCenterTray;
 
 impl Tray for ControlCenterTray {
     fn id(&self) -> String {
-        "acer-control-center".to_owned()
+        "acerctl".to_owned()
     }
 
     fn title(&self) -> String {
-        "Acer Control Center".to_owned()
+        "Acer Ctl".to_owned()
     }
 
     fn icon_name(&self) -> String {
-        "acer-control-center".to_owned()
+        "acerctl".to_owned()
     }
 
     fn icon_pixmap(&self) -> Vec<Icon> {
-        let Ok(image) = image::load_from_memory(include_bytes!("../resources/icons/acer-control-center.png")) else {
+        let Ok(image) = image::load_from_memory(include_bytes!("../resources/icons/acerctl.png")) else {
             return Vec::new();
         };
         let rgba = image.resize_exact(64, 64, image::imageops::FilterType::Lanczos3).to_rgba8();
@@ -46,8 +46,8 @@ impl Tray for ControlCenterTray {
 
         vec![
             StandardItem {
-                label: "Open Acer Control Center".to_owned(),
-                icon_name: "acer-control-center".to_owned(),
+                label: "Open Acer Ctl".to_owned(),
+                icon_name: "acerctl".to_owned(),
                 activate: Box::new(|_| {
                     ACTIVATE_REQUESTED.store(true, Ordering::Release);
                 }),
@@ -87,6 +87,12 @@ pub fn run_background_service() -> Result<(), String> {
         return Ok(());
     }
 
+    if system_controls::persistent_enabled() {
+        if let Err(error) = system_controls::apply_persistent() {
+            log::warn!("Could not restore saved system controls: {error}");
+        }
+    }
+
     let initial_brightness = AcerControlDBus::new()
         .and_then(|bus| bus.keyboard_brightness())
         .unwrap_or(128);
@@ -100,7 +106,7 @@ pub fn run_background_service() -> Result<(), String> {
     loop {
         if instance::take_background_activation_request() || take_activation_request() {
             if let Err(error) = instance::activate_or_launch_window() {
-                log::warn!("Could not activate the control center window: {error}");
+                log::warn!("Could not activate the main window: {error}");
             }
         }
         if instance::take_background_quit_request() || take_quit_request() {

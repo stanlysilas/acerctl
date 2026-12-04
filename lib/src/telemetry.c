@@ -97,3 +97,34 @@ int acer_fan_auto(AcerContext *ctx)
 
     return 0;
 }
+
+static int percent_to_pwm(int percent)
+{
+    return (percent * 255 + 50) / 100;
+}
+
+int acer_fan_set_manual(AcerContext *ctx, int cpu_percent, int gpu_percent)
+{
+    int32_t argument;
+
+    if (!ctx || cpu_percent < 20 || cpu_percent > 100 ||
+        gpu_percent < 20 || gpu_percent > 100)
+        return -EINVAL;
+
+    argument = percent_to_pwm(cpu_percent) |
+               (percent_to_pwm(gpu_percent) << 8);
+    if (acer_ioctl_write(ctx, W_CL_FAN_MANUAL, &argument) < 0)
+        return -errno;
+
+    return 0;
+}
+
+int acer_fan_manual_auto(AcerContext *ctx)
+{
+    int32_t argument = 0x0f;
+    if (!ctx)
+        return -EINVAL;
+    if (acer_ioctl_write(ctx, W_CL_FAN_MANUAL_AUTO, &argument) < 0)
+        return -errno;
+    return 0;
+}

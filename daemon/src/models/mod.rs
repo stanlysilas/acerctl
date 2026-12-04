@@ -1,1 +1,3 @@
-pub mod alg_al15g_53;
+pub mod alg_family;
+pub mod flexicharger;
+pub mod performance;

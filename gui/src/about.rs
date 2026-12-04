@@ -40,7 +40,7 @@ impl AboutInfo {
             });
 
         let mut rows = vec![
-            ("Acer Control Center".to_owned(), format!("v{}", env!("CARGO_PKG_VERSION"))),
+            ("Acer Ctl".to_owned(), format!("v{}", env!("CARGO_PKG_VERSION"))),
             (
                 "Control daemon".to_owned(),
                 daemon
@@ -114,7 +114,7 @@ fn read_trimmed(path: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct LatestRelease {
     pub tag_name: String,
     pub html_url: String,
@@ -123,7 +123,7 @@ pub struct LatestRelease {
 pub fn check_latest_release() -> Result<LatestRelease, String> {
     let response = ureq::get(LATEST_RELEASE_URL)
         .header("Accept", "application/vnd.github+json")
-        .header("User-Agent", "Acer-Control-Center")
+        .header("User-Agent", "Acer-Ctl")
         .call()
         .map_err(|error| match error {
             ureq::Error::StatusCode(404) => "No published release is available yet.".to_owned(),

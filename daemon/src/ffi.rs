@@ -23,6 +23,8 @@ unsafe extern "C" {
     pub fn acer_close(ctx: *mut AcerContext);
     pub fn acer_fan_max(ctx: *mut AcerContext) -> c_int;
     pub fn acer_fan_auto(ctx: *mut AcerContext) -> c_int;
+    pub fn acer_fan_set_manual(ctx: *mut AcerContext, cpu_percent: c_int, gpu_percent: c_int) -> c_int;
+    pub fn acer_fan_manual_auto(ctx: *mut AcerContext) -> c_int;
     pub fn acer_cpu_temperature(
         ctx: *mut AcerContext,
         temperature: *mut c_int,

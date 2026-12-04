@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 #include "../include/hardware.h"
 #include "../include/driver.h"
@@ -93,7 +94,9 @@ static AcerHardwarePlatform identify_platform(
     if (!info)
         return ACER_HARDWARE_UNKNOWN;
 
-    if (is_acer_vendor(info) && is_clevo_interface(info))
+    if (is_acer_vendor(info) && is_clevo_interface(info) &&
+        (!strcasecmp(info->product_name, "Acer ALG AL15G-52") ||
+         !strcasecmp(info->product_name, "Acer ALG AL15G-53")))
         return ACER_HARDWARE_CLEVO_DCHU;
 
     return ACER_HARDWARE_UNKNOWN;
