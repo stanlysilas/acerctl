@@ -88,7 +88,37 @@ sudo ./install.sh
 
 or
 
-**Download the package for your distribution from the [Releases](https://github.com/stanlysilas/acer-control-center/releases/latest) page. (Recommended)**
+**Add the package repository so later releases update with the system package manager. (Recommended)**
+
+The repository is signed and published from each release to
+[stanlysilas.github.io/acer-control-center](https://stanlysilas.github.io/acer-control-center).
+The repository has its own landing page for setup instructions and its signing-key
+fingerprint. After the one-time setup,
+`sudo apt upgrade`, `sudo dnf upgrade`, or `sudo pacman -Syu` installs newer
+AcerCtl packages.
+
+Debian, Ubuntu, Linux Mint, and MX Linux:
+
+```bash
+curl -fsSL https://stanlysilas.github.io/acer-control-center/acerctl-repo.asc | sudo gpg --dearmor -o /usr/share/keyrings/acerctl.gpg
+echo "deb [signed-by=/usr/share/keyrings/acerctl.gpg] https://stanlysilas.github.io/acer-control-center/deb stable main" | sudo tee /etc/apt/sources.list.d/acerctl.list
+sudo apt update
+sudo apt install acerctl
+```
+
+Fedora, RHEL, and Nobara:
+
+```bash
+sudo rpm --import https://stanlysilas.github.io/acer-control-center/RPM-GPG-KEY-acerctl
+sudo curl -fsSL -o /etc/yum.repos.d/acerctl.repo https://stanlysilas.github.io/acer-control-center/acerctl.repo
+sudo dnf install acerctl
+```
+
+Arch, EndeavourOS, CachyOS, and Manjaro: follow the pacman block on the
+repository page (it includes the current key fingerprint).
+
+A one-off package is also attached to each
+[GitHub Release](https://github.com/stanlysilas/acer-control-center/releases/latest).
 
 The application is named **Acer Ctl**. After installation, launch it from the
 applications menu or run `acerctl`. Package upgrades replace the previous
