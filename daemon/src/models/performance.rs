@@ -1,5 +1,6 @@
 use std::fs;
-use std::path::PathBuf;
+
+use crate::models::find_device_attribute;
 
 /// Read the current performance mode.
 ///
@@ -8,22 +9,10 @@ use std::path::PathBuf;
 /// getter is unavailable. It reports `unknown` only when neither source is
 /// known.
 pub fn read_status() -> Result<Option<u8>, String> {
-    let devices = fs::read_dir("/sys/bus/platform/devices").map_err(|e| e.to_string())?;
-    let mut paths = Vec::<PathBuf>::new();
-    for entry in devices {
-        let entry = entry.map_err(|e| e.to_string())?;
-        if entry.file_name().to_string_lossy().starts_with("CLV0001:") {
-            let path = entry.path().join("performance_mode");
-            if path.exists() {
-                paths.push(path);
-            }
-        }
-    }
-    if paths.len() != 1 {
-        return Err("ALG performance mode read-only interface is unavailable".into());
-    }
+    let path = find_device_attribute("performance_mode")?
+        .ok_or_else(|| "ALG performance mode read-only interface is unavailable".to_string())?;
     let response =
-        fs::read_to_string(&paths[0]).map_err(|e| format!("Performance mode read failed: {e}"))?;
+        fs::read_to_string(&path).map_err(|e| format!("Performance mode read failed: {e}"))?;
     decode(&response)
 }
 

@@ -1,24 +1,14 @@
 use std::fs;
-use std::path::PathBuf;
+
+use crate::models::find_device_attribute;
 
 pub type Status = (bool, u8, u8, Vec<u8>, Vec<u8>);
 
 pub fn read_status() -> Result<Status, String> {
-    let devices = fs::read_dir("/sys/bus/platform/devices").map_err(|e| e.to_string())?;
-    let mut paths = Vec::<PathBuf>::new();
-    for entry in devices {
-        let entry = entry.map_err(|e| e.to_string())?;
-        if entry.file_name().to_string_lossy().starts_with("CLV0001:") {
-            let path = entry.path().join("flexicharger_status");
-            if path.exists() {
-                paths.push(path);
-            }
-        }
-    }
-    if paths.len() != 1 {
-        return Err("ALG FlexiCharger read-only interface is unavailable".into());
-    }
-    let response = fs::read_to_string(&paths[0]).map_err(|e| format!("FlexiCharger read failed: {e}"))?;
+    let path = find_device_attribute("flexicharger_status")?
+        .ok_or_else(|| "ALG FlexiCharger read-only interface is unavailable".to_string())?;
+    let response =
+        fs::read_to_string(&path).map_err(|e| format!("FlexiCharger read failed: {e}"))?;
     decode(&response)
 }
 
