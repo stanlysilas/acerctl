@@ -49,16 +49,25 @@ static struct acer_acpi_driver_data_t *active_driver_data = NULL;
 
 #define ACER_FLEXICHARGE_BUFFER_SIZE 256
 
-/* The getter is enabled only for ALG models and BIOS revisions verified with
- * read-only status checks. Never expose a setter through this interface. */
+/* The read-only status getters are exposed for the ALG family, including
+ * newer BIOS revisions. They never write firmware, so the firmware itself
+ * rejects an unsupported request; writes continue to use the separately
+ * guarded ioctl paths. */
+static bool acer_alg_status_read_supported(void)
+{
+	const char *product = dmi_get_system_info(DMI_PRODUCT_NAME);
+
+	if (!dmi_match(DMI_SYS_VENDOR, "Acer") || !product)
+		return false;
+
+	return strstr(product, "ALG") != NULL;
+}
+
+/* The getter is enabled only for ALG models. Never expose a setter through
+ * this interface. */
 static bool acer_flexicharger_read_supported(void)
 {
-	bool alg_model = dmi_match(DMI_PRODUCT_NAME, "Acer ALG AL15G-52") ||
-		dmi_match(DMI_PRODUCT_NAME, "Acer ALG AL15G-53");
-	bool verified_bios = dmi_match(DMI_BIOS_VERSION, "1.07.01RAC2") ||
-		dmi_match(DMI_BIOS_VERSION, "1.07.01TACI1");
-
-	return dmi_match(DMI_SYS_VENDOR, "Acer") && alg_model && verified_bios;
+	return acer_alg_status_read_supported();
 }
 
 static ssize_t flexicharger_status_show(struct device *dev,
@@ -145,12 +154,7 @@ static DEFINE_MUTEX(acer_perf_profile_lock);
 
 static bool acer_performance_mode_read_supported(void)
 {
-	bool alg_model = dmi_match(DMI_PRODUCT_NAME, "Acer ALG AL15G-52") ||
-		dmi_match(DMI_PRODUCT_NAME, "Acer ALG AL15G-53");
-	bool verified_bios = dmi_match(DMI_BIOS_VERSION, "1.07.01RAC2") ||
-		dmi_match(DMI_BIOS_VERSION, "1.07.01TACI1");
-
-	return dmi_match(DMI_SYS_VENDOR, "Acer") && alg_model && verified_bios;
+	return acer_alg_status_read_supported();
 }
 
 /*

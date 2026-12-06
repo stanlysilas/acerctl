@@ -39,7 +39,7 @@ jobs:
           MANUAL_BRANCH: ${{ inputs.branch }}
           MANUAL_NOTE: ${{ inputs.note }}
           REPO: ${{ github.repository }}
-          ACTOR: ${{ github.event.workflow_run.triggering_actor || github.actor }}
+          ACTOR: ${{ github.triggering_actor }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           RELEASE_NAME: ${{ github.event.release.name }}
           RELEASE_URL: ${{ github.event.release.html_url }}

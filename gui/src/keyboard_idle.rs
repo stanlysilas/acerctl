@@ -200,8 +200,8 @@ fn run_worker(
     let mut transition_to = current;
     let mut transition_started = Instant::now();
     let mut last_sent = Some(base_brightness);
+    let mut last_monitor_error: Option<Instant> = None;
     let mut next_poll = Instant::now();
-    let mut last_monitor_error = Instant::now() - Duration::from_secs(30);
 
     loop {
         match receiver.recv_timeout(TICK) {
@@ -266,12 +266,14 @@ fn run_worker(
                     );
                 }
                 Err(error) => {
-                    if now.duration_since(last_monitor_error) >= Duration::from_secs(8) {
+                    let should_report = last_monitor_error
+                        .is_none_or(|last| now.duration_since(last) >= Duration::from_secs(8));
+                    if should_report {
                         set_status(
                             &status,
                             &format!("Desktop idle detection unavailable: {error}"),
                         );
-                        last_monitor_error = now;
+                        last_monitor_error = Some(now);
                     }
                 }
             }
@@ -308,10 +310,10 @@ fn run_worker(
                     }
                 }
             }
-            let result = hardware
-                .as_ref()
-                .expect("hardware connection initialized")
-                .set_keyboard_brightness_transient(output);
+            let Some(bus) = hardware.as_ref() else {
+                continue;
+            };
+            let result = bus.set_keyboard_brightness_transient(output);
             match result {
                 Ok(()) => last_sent = Some(output),
                 Err(error) => {
@@ -341,7 +343,9 @@ impl DesktopIdleMonitor {
         if self.session.is_none() {
             self.session = Some(Connection::session().map_err(|error| error.to_string())?);
         }
-        let session = self.session.as_ref().expect("session initialized");
+        let Some(session) = self.session.as_ref() else {
+            return Err("Desktop idle detection is unavailable".into());
+        };
 
         for (service, path) in [
             (

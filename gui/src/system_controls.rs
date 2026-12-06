@@ -1,4 +1,5 @@
 use std::fs::OpenOptions;
+use std::io::Write;
 use std::os::fd::AsRawFd;
 use std::path::PathBuf;
 use std::process::Command;
@@ -219,26 +220,111 @@ fn read_touchpad() -> Result<bool, String> {
 
 fn set_touchpad(enabled: bool) -> Result<(), String> {
     let has_hw = acer_switch(R_TOUCHPAD).is_ok();
-    if !enabled {
-        gsettings_set(
+    if has_hw {
+        set_acer_switch(W_TOUCHPAD, enabled)?;
+        // Keep a GNOME setting in sync when it exists, but do not fail the
+        // hardware toggle on desktops that do not use it (for example KDE).
+        let _ = gsettings_set(
             "org.gnome.desktop.peripherals.touchpad",
             "send-events",
-            "'disabled'",
-        )?;
-    } else {
-        if has_hw {
-            set_acer_switch(W_TOUCHPAD, true)?;
-        }
-        gsettings_set(
-            "org.gnome.desktop.peripherals.touchpad",
-            "send-events",
-            "'enabled'",
-        )?;
+            if enabled { "'enabled'" } else { "'disabled'" },
+        );
+        return Ok(());
     }
-    Ok(())
+    gsettings_set(
+        "org.gnome.desktop.peripherals.touchpad",
+        "send-events",
+        if enabled { "'enabled'" } else { "'disabled'" },
+    )
+    .map_err(|e| format!("Touchpad control is unavailable on this desktop: {e}"))
 }
 
-fn rfkill_get(conn: &Connection, property: &str) -> Result<bool, String> {
+// Airplane mode uses the kernel rfkill interface directly so that it works on
+// every distribution and desktop environment. Desktops such as GNOME only
+// mirror this state; they are not required to change it.
+const RFKILL_TYPE_ALL: u8 = 0;
+const RFKILL_OP_CHANGE_ALL: u8 = 3;
+
+#[derive(Debug, Clone, Copy)]
+struct RadioState {
+    soft_blocked: bool,
+    hard_blocked: bool,
+}
+
+fn radio_states() -> Result<Vec<RadioState>, String> {
+    let entries = std::fs::read_dir("/sys/class/rfkill")
+        .map_err(|e| format!("Wireless radio state unavailable: {e}"))?;
+    let mut states = Vec::new();
+    for entry in entries {
+        let path = match entry {
+            Ok(entry) => entry.path(),
+            Err(_) => continue,
+        };
+        let read_flag = |name: &str| {
+            std::fs::read_to_string(path.join(name))
+                .map(|value| value.trim() == "1")
+                .map_err(|e| format!("Wireless radio state unavailable: {e}"))
+        };
+        let soft_blocked = read_flag("soft")?;
+        let hard_blocked = read_flag("hard")?;
+        states.push(RadioState {
+            soft_blocked,
+            hard_blocked,
+        });
+    }
+    Ok(states)
+}
+
+fn write_rfkill_all(enabled: bool) -> std::io::Result<()> {
+    // struct rfkill_event: u32 index, u8 type, u8 op, u8 soft, u8 hard.
+    // The index is ignored for RFKILL_OP_CHANGE_ALL.
+    let mut event = [0u8; 8];
+    event[4] = RFKILL_TYPE_ALL;
+    event[5] = RFKILL_OP_CHANGE_ALL;
+    event[6] = u8::from(enabled);
+    let mut file = OpenOptions::new().write(true).open("/dev/rfkill")?;
+    file.write_all(&event)
+}
+
+fn read_airplane() -> Result<bool, String> {
+    let states = radio_states()?;
+    if states.is_empty() {
+        return Err("No wireless radios were found on this system.".into());
+    }
+    Ok(states.iter().all(|state| state.soft_blocked))
+}
+
+fn set_airplane(enabled: bool) -> Result<(), String> {
+    let states = radio_states()?;
+    if states.is_empty() {
+        return Err("No wireless radios were found on this system.".into());
+    }
+    if !enabled && states.iter().any(|state| state.hard_blocked) {
+        return Err("The hardware wireless switch is active.".into());
+    }
+
+    if let Err(error) = write_rfkill_all(enabled) {
+        return set_airplane_gnome(enabled).map_err(|_| {
+            format!(
+                "Airplane mode is unavailable: could not write to /dev/rfkill ({error}) and no supported desktop radio service was found."
+            )
+        });
+    }
+
+    let states = radio_states()?;
+    let all_blocked = states.iter().all(|state| state.soft_blocked);
+    if all_blocked == enabled {
+        return Ok(());
+    }
+    if states.iter().any(|state| state.hard_blocked) {
+        return Err("The hardware wireless switch is active.".into());
+    }
+    Err("The wireless radios did not change state.".into())
+}
+
+// Fallback for systems where the user cannot write to /dev/rfkill. Some
+// desktops expose a session service that performs the same kernel change.
+fn gnome_rfkill_get(conn: &Connection, property: &str) -> Result<bool, String> {
     let message = conn
         .call_method(
             Some("org.gnome.SettingsDaemon.Rfkill"),
@@ -252,24 +338,12 @@ fn rfkill_get(conn: &Connection, property: &str) -> Result<bool, String> {
     bool::try_from(value).map_err(|e| e.to_string())
 }
 
-fn rfkill() -> Result<Connection, String> {
-    Connection::session().map_err(|e| format!("Session radio service unavailable: {e}"))
-}
-
-fn read_airplane() -> Result<bool, String> {
-    let conn = rfkill()?;
-    if !rfkill_get(&conn, "HasAirplaneMode")? {
-        return Err("This desktop does not expose airplane mode.".into());
+fn set_airplane_gnome(enabled: bool) -> Result<(), String> {
+    let conn = Connection::session().map_err(|e| e.to_string())?;
+    if !gnome_rfkill_get(&conn, "HasAirplaneMode")? {
+        return Err("The desktop does not expose airplane mode.".into());
     }
-    rfkill_get(&conn, "AirplaneMode")
-}
-
-fn set_airplane(enabled: bool) -> Result<(), String> {
-    let conn = rfkill()?;
-    if !rfkill_get(&conn, "HasAirplaneMode")? {
-        return Err("This desktop does not expose airplane mode.".into());
-    }
-    if !enabled && rfkill_get(&conn, "HardwareAirplaneMode").unwrap_or(false) {
+    if !enabled && gnome_rfkill_get(&conn, "HardwareAirplaneMode").unwrap_or(false) {
         return Err("The hardware wireless switch is active.".into());
     }
     conn.call_method(
