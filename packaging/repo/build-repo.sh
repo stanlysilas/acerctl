@@ -17,7 +17,7 @@ set -euo pipefail
 
 packages_dir=${1:?usage: build-repo.sh <packages-dir> <output-dir>}
 output_dir=${2:?usage: build-repo.sh <packages-dir> <output-dir>}
-repo_base_url=${REPO_BASE_URL:-https://stanlysilas.github.io/acer-control-center}
+repo_base_url=${REPO_BASE_URL:-https://stanworks.dpdns.org/acerctl}
 export REPO_BASE_URL="$repo_base_url"
 export REPO_GPG_PASSPHRASE=${REPO_GPG_PASSPHRASE:-}
 

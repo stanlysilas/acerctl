@@ -93,7 +93,7 @@ impl ControlCenter {
             sidebar_social_link(
                 "code-branch",
                 "GitHub",
-                "https://github.com/stanlysilas/acer-control-center",
+                "https://github.com/stanlysilas/acerctl",
                 labels_visible
             ),
             sidebar_social_link(

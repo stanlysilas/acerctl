@@ -8,7 +8,7 @@ priority: optional
 maintainer: Stanly Silas <vstanlysilas@gmail.com>
 description: Native Linux control utility and DKMS driver for supported Acer gaming laptops.
 vendor: Stanly Silas
-homepage: https://github.com/stanlysilas/acer-control-center
+homepage: https://github.com/stanlysilas/acerctl
 license: GPL-3.0-or-later
 replaces:
   - acer-control-center

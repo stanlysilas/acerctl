@@ -5,7 +5,7 @@ edition = "2024"
 authors = ["Stanly Silas <vstanlysilas@gmail.com>"]
 license = "GPL-3.0-or-later"
 description = "Native Linux hardware control utility for Acer gaming laptops"
-repository = "https://github.com/stanlysilas/acer-control-center"
+repository = "https://github.com/stanlysilas/acerctl"
 rust-version = "1.88"
 build = "build.rs"
 

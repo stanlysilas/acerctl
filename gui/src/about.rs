@@ -3,9 +3,9 @@ use serde::Deserialize;
 use crate::libacercontrol::{dbus::AcerControlDBus, driver, telemetry};
 
 const LATEST_RELEASE_URL: &str =
-    "https://api.github.com/repos/stanlysilas/acer-control-center/releases/latest";
+    "https://api.github.com/repos/stanlysilas/acerctl/releases/latest";
 pub const RELEASES_PAGE_URL: &str =
-    "https://github.com/stanlysilas/acer-control-center/releases";
+    "https://github.com/stanlysilas/acerctl/releases";
 
 #[derive(Clone)]
 pub struct AboutInfo {

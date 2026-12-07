@@ -201,8 +201,10 @@ jobs:
             exit 1
           fi
           install -d -m 700 "$RUNNER_TEMP/gnupg"
-          printf 'allow-loopback-pinentry\npinentry-mode loopback\n' > "$RUNNER_TEMP/gnupg/gpg.conf"
-          chmod 600 "$RUNNER_TEMP/gnupg/gpg.conf"
+          printf 'pinentry-mode loopback\n' > "$RUNNER_TEMP/gnupg/gpg.conf"
+          printf 'allow-loopback-pinentry\n' > "$RUNNER_TEMP/gnupg/gpg-agent.conf"
+          chmod 600 "$RUNNER_TEMP/gnupg/gpg.conf" "$RUNNER_TEMP/gnupg/gpg-agent.conf"
+          gpgconf --homedir "$RUNNER_TEMP/gnupg" --kill gpg-agent || true
 
           key_file="$RUNNER_TEMP/repository-key"
           imported=0
@@ -245,7 +247,7 @@ jobs:
         env:
           GNUPGHOME: ${{ runner.temp }}/gnupg
           REPO_GPG_PASSPHRASE: ${{ secrets.ACERCTL_REPO_GPG_PASSPHRASE }}
-          REPO_BASE_URL: https://stanlysilas.github.io/acer-control-center
+          REPO_BASE_URL: https://stanworks.dpdns.org/acerctl
         run: packaging/repo/build-repo.sh dist repo-dist
 
       - name: Upload Pages artifact
