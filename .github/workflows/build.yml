@@ -189,7 +189,7 @@ jobs:
       - name: Install repository tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y dpkg-dev createrepo-c rpm pacman-package-manager gnupg
+          sudo apt-get install -y dpkg-dev createrepo-c rpm pacman-package-manager libarchive-tools gnupg
 
       - name: Import repository signing key
         env:

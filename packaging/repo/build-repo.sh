@@ -50,6 +50,16 @@ cp "$output_dir/acerctl-repo.asc" "$output_dir/RPM-GPG-KEY-acerctl"
 
 shopt -s nullglob
 
+# repo-add validates packages with bsdtar, which Debian/Ubuntu ship in
+# libarchive-tools rather than as a dependency of pacman-package-manager.
+for tool in repo-add bsdtar; do
+  if ! command -v "$tool" >/dev/null; then
+    echo "$tool is required to build the pacman repository" >&2
+    [[ $tool == bsdtar ]] && echo "Install libarchive-tools (Debian/Ubuntu) or bsdtar (Arch/Fedora)." >&2
+    exit 1
+  fi
+done
+
 # ---------------------------------------------------------------- APT
 debs=("$packages_dir"/*.deb)
 if ((${#debs[@]} == 0)); then
