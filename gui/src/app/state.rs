@@ -84,12 +84,33 @@ impl Default for DashboardSample {
 }
 impl DashboardSample {
     pub(super) fn read() -> Self {
+        let daemon = libacercontrol::dbus::AcerControlDBus::new().ok();
+        let read = |from_daemon: fn(&libacercontrol::dbus::AcerControlDBus) -> Result<i32, String>,
+                    from_library: fn() -> Result<i32, String>| {
+            daemon
+                .as_ref()
+                .and_then(|bus| from_daemon(bus).ok())
+                .or_else(|| from_library().ok())
+        };
+
         Self {
             sampled_at: Instant::now(),
-            cpu_temp: libacercontrol::telemetry::cpu_temperature().ok(),
-            gpu_temp: libacercontrol::telemetry::gpu_temperature().ok(),
-            cpu_fan: libacercontrol::telemetry::cpu_fan_rpm().ok(),
-            gpu_fan: libacercontrol::telemetry::gpu_fan_rpm().ok(),
+            cpu_temp: read(
+                libacercontrol::dbus::AcerControlDBus::cpu_temperature,
+                libacercontrol::telemetry::cpu_temperature,
+            ),
+            gpu_temp: read(
+                libacercontrol::dbus::AcerControlDBus::gpu_temperature,
+                libacercontrol::telemetry::gpu_temperature,
+            ),
+            cpu_fan: read(
+                libacercontrol::dbus::AcerControlDBus::cpu_fan_rpm,
+                libacercontrol::telemetry::cpu_fan_rpm,
+            ),
+            gpu_fan: read(
+                libacercontrol::dbus::AcerControlDBus::gpu_fan_rpm,
+                libacercontrol::telemetry::gpu_fan_rpm,
+            ),
         }
     }
 }

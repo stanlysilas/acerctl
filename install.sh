@@ -33,8 +33,12 @@ fi
 
 install_packages() {
     if [[ -f /etc/arch-release ]]; then
-        pacman -Sy --noconfirm
-        pacman -S --needed --noconfirm git gcc make dkms linux-headers mokutil openssl base-devel meson ninja rust cargo rustup curl ca-certificates pkgconf libx11 libxkbcommon wayland
+        # Arch is a rolling release; refreshing only the sync database (-Sy)
+        # before installing can leave a partial upgrade. Use the existing
+        # database, let the user update separately, and do not request both
+        # `rust` and `rustup`, which conflict. The Rust toolchain is selected
+        # below by ensure_rust_toolchain once the build tools are present.
+        pacman -S --needed --noconfirm git gcc make dkms linux-headers mokutil openssl base-devel meson ninja curl ca-certificates pkgconf libx11 libxkbcommon wayland
     elif [[ -f /etc/debian_version ]]; then
         apt update
         apt install -y git gcc g++ make dkms mokutil openssl curl ca-certificates build-essential linux-headers-"$KERNEL_VERSION" meson ninja-build cargo rustc pkg-config libx11-dev libxkbcommon-dev libwayland-dev

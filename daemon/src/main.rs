@@ -3,6 +3,7 @@ mod backend;
 mod dbus;
 mod ffi;
 mod hardware;
+mod hwmon;
 mod service;
 mod state;
 mod sysfs;

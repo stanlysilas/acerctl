@@ -1,6 +1,6 @@
 [package]
 name = "acerctl"
-version = "3.0.2"
+version = "3.0.3"
 edition = "2024"
 authors = ["Stanly Silas <vstanlysilas@gmail.com>"]
 license = "GPL-3.0-or-later"
@@ -11,6 +11,9 @@ build = "build.rs"
 
 [dependencies]
 zbus = { version = "5", features = ["blocking"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+wayland-protocols-plasma = { version = "0.3", features = ["client"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 ksni = { version = "0.3.6", features = ["blocking"] }
 

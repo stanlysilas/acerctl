@@ -30,6 +30,8 @@ pub trait HardwareBackend: Send + Sync {
 
     fn get_cpu_temperature(&self) -> Result<i32, String>;
     fn get_gpu_temperature(&self) -> Result<i32, String>;
+    fn get_cpu_fan_rpm(&self) -> Result<i32, String>;
+    fn get_gpu_fan_rpm(&self) -> Result<i32, String>;
 
     /// Read-only firmware charging thresholds, when the model exposes them.
     fn get_flexicharger_status(&self) -> Result<(bool, u8, u8, Vec<u8>, Vec<u8>), String> {

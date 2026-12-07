@@ -39,6 +39,13 @@ impl AboutInfo {
                 (format!("Module: {name}"), value)
             });
 
+        let bus = AcerControlDBus::new().ok();
+        let read = |from_daemon: fn(&AcerControlDBus) -> Result<i32, String>,
+                    from_library: fn() -> Result<i32, String>| {
+            bus.as_ref()
+                .and_then(|bus| from_daemon(bus).ok())
+                .or_else(|| from_library().ok())
+        };
         let mut rows = vec![
             ("Acer Ctl".to_owned(), format!("v{}", env!("CARGO_PKG_VERSION"))),
             (
@@ -70,15 +77,45 @@ impl AboutInfo {
                     "Not detected".to_owned()
                 },
             ),
-            ("CPU fan".to_owned(), metric(telemetry::cpu_fan_rpm(), " RPM")),
-            ("GPU fan".to_owned(), metric(telemetry::gpu_fan_rpm(), " RPM")),
+            (
+                "CPU fan".to_owned(),
+                metric(
+                    read(
+                        AcerControlDBus::cpu_fan_rpm,
+                        telemetry::cpu_fan_rpm,
+                    ),
+                    " RPM",
+                ),
+            ),
+            (
+                "GPU fan".to_owned(),
+                metric(
+                    read(
+                        AcerControlDBus::gpu_fan_rpm,
+                        telemetry::gpu_fan_rpm,
+                    ),
+                    " RPM",
+                ),
+            ),
             (
                 "CPU temperature".to_owned(),
-                metric(telemetry::cpu_temperature(), " °C"),
+                metric(
+                    read(
+                        AcerControlDBus::cpu_temperature,
+                        telemetry::cpu_temperature,
+                    ),
+                    " °C",
+                ),
             ),
             (
                 "GPU temperature".to_owned(),
-                metric(telemetry::gpu_temperature(), " °C"),
+                metric(
+                    read(
+                        AcerControlDBus::gpu_temperature,
+                        telemetry::gpu_temperature,
+                    ),
+                    " °C",
+                ),
             ),
         ];
         rows.extend(module_rows);
@@ -86,10 +123,10 @@ impl AboutInfo {
     }
 }
 
-fn metric(result: Result<i32, String>, unit: &str) -> String {
+fn metric(result: Option<i32>, unit: &str) -> String {
     result
         .map(|value| format!("{value}{unit}"))
-        .unwrap_or_else(|_| "Unavailable".to_owned())
+        .unwrap_or_else(|| "Unavailable".to_owned())
 }
 
 fn kernel_version() -> String {

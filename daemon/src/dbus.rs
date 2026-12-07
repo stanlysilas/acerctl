@@ -53,6 +53,30 @@ impl AcerControlDBus {
             .map_err(zbus::fdo::Error::Failed)
     }
 
+    async fn get_cpu_temperature(&self) -> zbus::fdo::Result<i32> {
+        self.service
+            .get_cpu_temperature()
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
+    async fn get_gpu_temperature(&self) -> zbus::fdo::Result<i32> {
+        self.service
+            .get_gpu_temperature()
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
+    async fn get_cpu_fan_rpm(&self) -> zbus::fdo::Result<i32> {
+        self.service
+            .get_cpu_fan_rpm()
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
+    async fn get_gpu_fan_rpm(&self) -> zbus::fdo::Result<i32> {
+        self.service
+            .get_gpu_fan_rpm()
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
     async fn set_keyboard_brightness(
         &self,
         value: u8,

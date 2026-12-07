@@ -3,6 +3,7 @@ mod components;
 mod about;
 mod instance;
 mod keyboard_idle;
+mod wayland_idle;
 mod libacercontrol;
 mod telemetry;
 mod system_controls;
@@ -13,7 +14,7 @@ use iced::{Font, Size, Task};
 use app::ControlCenter;
 
 fn main() {
-    env_logger::init();
+    init_logging();
     let background_start = std::env::args().any(|argument| argument == "--background");
     if background_start {
         let mut last_error = None;
@@ -102,4 +103,75 @@ fn main() {
         log::error!("Acer Ctl exited with an error: {error}");
         std::process::exit(1);
     }
+}
+
+fn init_logging() {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    const MAX_LOG_BYTES: u64 = 1_048_576;
+    let state_dir = std::env::var_os("XDG_STATE_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(|home| std::path::PathBuf::from(home).join(".local/state"))
+        })
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    let log_dir = state_dir.join("acerctl");
+    let log_path = log_dir.join("acerctl.log");
+
+    if std::fs::create_dir_all(&log_dir).is_ok() {
+        let oversized = std::fs::metadata(&log_path)
+            .map(|metadata| metadata.len() > MAX_LOG_BYTES)
+            .unwrap_or(false);
+        if oversized {
+            let rotated = log_dir.join("acerctl.log.1");
+            let _ = std::fs::remove_file(&rotated);
+            if let Err(error) = std::fs::rename(&log_path, &rotated) {
+                eprintln!("Could not rotate AcerCtl log: {error}");
+            }
+        }
+        match std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(&log_path)
+        {
+            Ok(file) => {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(
+                    &log_path,
+                    std::fs::Permissions::from_mode(0o600),
+                );
+                let mut builder = env_logger::Builder::from_env(
+                    env_logger::Env::default().default_filter_or("acerctl=info"),
+                );
+                builder
+                    .target(env_logger::Target::Pipe(Box::new(file)))
+                    .format(|buffer, record| {
+                        writeln!(
+                            buffer,
+                            "{} {:<5} [{}] {}",
+                            buffer.timestamp_millis(),
+                            record.level(),
+                            record.target(),
+                            record.args()
+                        )
+                    });
+                if let Err(error) = builder.try_init() {
+                    eprintln!("Could not initialize AcerCtl logging: {error}");
+                } else {
+                    log::info!("Writing AcerCtl diagnostics to {}", log_path.display());
+                }
+                return;
+            }
+            Err(error) => eprintln!("Could not open AcerCtl log {}: {error}", log_path.display()),
+        }
+    }
+
+    let mut builder = env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or("acerctl=info"),
+    );
+    builder.init();
+    log::warn!("Persistent logging unavailable; writing diagnostics to stderr");
 }

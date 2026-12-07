@@ -297,13 +297,13 @@ impl HardwareBackend for AlgFamilyBackend {
             )
         };
 
-        if result < 0 {
-            return Err(
-                "Failed to read CPU temperature".into()
-            );
+        if result >= 0 && temperature > 0 {
+            return Ok(temperature);
         }
 
-        Ok(temperature)
+        crate::hwmon::cpu_temperature().map_err(|fallback| {
+            format!("Failed to read CPU temperature from firmware and {fallback}")
+        })
     }
 
     fn get_gpu_temperature(&self) -> Result<i32, String> {
@@ -316,13 +316,37 @@ impl HardwareBackend for AlgFamilyBackend {
             )
         };
 
-        if result < 0 {
-            return Err(
-                "Failed to read GPU temperature".into()
-            );
+        if result >= 0 && temperature > 0 {
+            return Ok(temperature);
         }
 
-        Ok(temperature)
+        crate::hwmon::gpu_temperature().map_err(|fallback| {
+            format!("Failed to read GPU temperature from firmware and {fallback}")
+        })
+    }
+
+    fn get_cpu_fan_rpm(&self) -> Result<i32, String> {
+        let mut rpm: c_int = 0;
+
+        let result = unsafe { ffi::acer_cpu_fan_rpm(self.context, &mut rpm) };
+
+        if result < 0 {
+            return Err("Failed to read CPU fan RPM".into());
+        }
+
+        Ok(rpm)
+    }
+
+    fn get_gpu_fan_rpm(&self) -> Result<i32, String> {
+        let mut rpm: c_int = 0;
+
+        let result = unsafe { ffi::acer_gpu_fan_rpm(self.context, &mut rpm) };
+
+        if result < 0 {
+            return Err("Failed to read GPU fan RPM".into());
+        }
+
+        Ok(rpm)
     }
 
     fn get_flexicharger_status(&self) -> Result<(bool, u8, u8, Vec<u8>, Vec<u8>), String> {

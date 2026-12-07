@@ -78,6 +78,14 @@ impl HardwareBackend for SysfsBackend {
         Err("GPU temperature is not supported by SysfsBackend".into())
     }
 
+    fn get_cpu_fan_rpm(&self) -> Result<i32, String> {
+        Err("CPU fan speed is not supported by SysfsBackend".into())
+    }
+
+    fn get_gpu_fan_rpm(&self) -> Result<i32, String> {
+        Err("GPU fan speed is not supported by SysfsBackend".into())
+    }
+
     fn set_fan_max(&self) -> Result<(), String> {
         Err("Maximum fan mode is not supported by SysfsBackend".into())
     }

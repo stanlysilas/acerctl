@@ -61,6 +61,30 @@ impl AcerControlDBus {
         Ok(known.then_some(value))
     }
 
+    pub fn cpu_temperature(&self) -> Result<i32, String> {
+        self.proxy()?
+            .call("GetCpuTemperature", &())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn gpu_temperature(&self) -> Result<i32, String> {
+        self.proxy()?
+            .call("GetGpuTemperature", &())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn cpu_fan_rpm(&self) -> Result<i32, String> {
+        self.proxy()?
+            .call("GetCpuFanRpm", &())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn gpu_fan_rpm(&self) -> Result<i32, String> {
+        self.proxy()?
+            .call("GetGpuFanRpm", &())
+            .map_err(|e| e.to_string())
+    }
+
     pub fn set_keyboard_brightness(&self, brightness: u8) -> Result<(), String> {
         let proxy = self.proxy()?;
 

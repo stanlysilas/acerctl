@@ -35,6 +35,16 @@ unsafe extern "C" {
         temperature: *mut c_int,
     ) -> c_int;
 
+    pub fn acer_cpu_fan_rpm(
+        ctx: *mut AcerContext,
+        rpm: *mut c_int,
+    ) -> c_int;
+
+    pub fn acer_gpu_fan_rpm(
+        ctx: *mut AcerContext,
+        rpm: *mut c_int,
+    ) -> c_int;
+
     pub fn acer_hardware_detect(
         ctx: *mut AcerContext,
         info: *mut AcerHardwareInfo,

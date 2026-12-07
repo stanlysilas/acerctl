@@ -40,15 +40,19 @@ page to confirm. Performance profile readback is currently limited to the
 verified AL15G-53 firmware path; other hardware may show the last profile set by
 AcerCtl or report it unavailable.
 
-System Controls reads GNOME privacy/touchpad settings and the GNOME radio service;
-camera and touchpad may also use the Acer EC switches when `/dev/acer_io` is
-available. Fn-key state changes are reflected when the desktop or EC exposes
-them. These controls are unavailable on desktops that do not provide those
-settings/services.
+System Controls uses Acer EC switches for camera and touchpad when
+`/dev/acer_io` is available. Without those hardware switches, camera privacy
+and touchpad settings use GNOME's `gsettings` schemas, so those fallbacks are
+GNOME-specific and may be unavailable on KDE or other desktops. Airplane mode
+uses the kernel `rfkill` interface on all desktops, with GNOME's radio service
+only as a fallback when direct access is denied. Fn-key state changes are
+reflected when the desktop or EC exposes them.
 
 The graphical application does not require GTK or Libadwaita. It uses the
 system's X11 or Wayland session and communicates with the existing system
-daemon over D-Bus. Linux graphics libraries (including X11/Wayland and
+daemon over D-Bus. Live telemetry is requested from the daemon and falls back
+to kernel `hwmon` sensors for CPU and GPU temperatures when the firmware
+interface does not expose them. Linux graphics libraries (including X11/Wayland and
 xkbcommon) are still supplied by the distribution. The source installer
 supports Debian/Ubuntu, Arch, Fedora/RHEL, and openSUSE package managers. It
 builds the application from Rust sources and requires Rust 1.88 or newer; when
@@ -77,6 +81,11 @@ git clone https://github.com/stanlysilas/acerctl.git
 cd acer-control-center
 sudo ./install.sh
 ```
+
+On Arch-based systems, update the system first (`sudo pacman -Syu`). The
+installer uses the existing package database instead of refreshing it, and it
+reuses a compatible existing Rust toolchain or installs one under `/opt` when
+needed.
 
 or
 
@@ -155,6 +164,15 @@ reopen the window or quit the background process. This separate process model
 also supports Wayland, where native windows cannot be hidden after mapping. If
 the desktop session has no StatusNotifier tray host, the app opens visibly so
 it stays accessible.
+
+Keyboard inactivity detection uses the freedesktop ScreenSaver idle-time API
+when available, GNOME Mutter's idle monitor as a GNOME fallback, and Wayland
+idle-notification protocols (including KWin's protocol) on compositors that do
+not expose a D-Bus idle counter. Diagnostics are written to
+`$XDG_STATE_HOME/acerctl/acerctl.log`, or `~/.local/state/acerctl/acerctl.log`
+when `XDG_STATE_HOME` is unset. Set `RUST_LOG=acerctl=debug` when launching the
+application to include detailed fallback diagnostics. The log rotates to
+`acerctl.log.1` on the next launch after the active log exceeds 1 MiB.
 
 ## Installation Count and Privacy
 

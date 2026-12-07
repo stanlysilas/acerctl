@@ -57,6 +57,22 @@ impl AcerService {
         self.backend.get_performance_mode()
     }
 
+    pub fn get_cpu_temperature(&self) -> Result<i32, String> {
+        self.backend.get_cpu_temperature()
+    }
+
+    pub fn get_gpu_temperature(&self) -> Result<i32, String> {
+        self.backend.get_gpu_temperature()
+    }
+
+    pub fn get_cpu_fan_rpm(&self) -> Result<i32, String> {
+        self.backend.get_cpu_fan_rpm()
+    }
+
+    pub fn get_gpu_fan_rpm(&self) -> Result<i32, String> {
+        self.backend.get_gpu_fan_rpm()
+    }
+
     pub fn set_keyboard_color(
         &self,
         r: u8,

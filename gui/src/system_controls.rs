@@ -40,12 +40,18 @@ impl Default for SystemControlState {
 }
 
 pub(crate) fn toggle(id: &str, enabled: bool) -> Result<(), String> {
-    match id {
+    log::info!("Changing system control {id} to {}", if enabled { "on" } else { "off" });
+    let result = match id {
         "camera" => set_camera(enabled),
         "touchpad" => set_touchpad(enabled),
         "airplane" => set_airplane(enabled),
         _ => Err(format!("Unknown system control: {id}")),
+    };
+    match &result {
+        Ok(()) => log::info!("System control {id} updated successfully"),
+        Err(error) => log::warn!("Could not change system control {id}: {error}"),
     }
+    result
 }
 
 pub(crate) fn persistent_enabled() -> bool {
@@ -304,6 +310,7 @@ fn set_airplane(enabled: bool) -> Result<(), String> {
     }
 
     if let Err(error) = write_rfkill_all(enabled) {
+        log::debug!("Direct rfkill write unavailable ({error}); trying GNOME radio service fallback");
         return set_airplane_gnome(enabled).map_err(|_| {
             format!(
                 "Airplane mode is unavailable: could not write to /dev/rfkill ({error}) and no supported desktop radio service was found."

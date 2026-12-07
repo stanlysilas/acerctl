@@ -203,6 +203,13 @@ fn run_worker(
     let mut last_monitor_error: Option<Instant> = None;
     let mut next_poll = Instant::now();
 
+    log::info!(
+        "Keyboard idle controller started (timeout={}s, desktop={}, session_type={})",
+        timeout_seconds,
+        std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "unknown".into()),
+        std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".into())
+    );
+
     loop {
         match receiver.recv_timeout(TICK) {
             Ok(Command::SetTimeout(seconds)) => {
@@ -213,6 +220,7 @@ fn run_worker(
                     active_confirmations = 0;
                     set_status(&status, "Idle dimming is off");
                 }
+                log::info!("Keyboard inactivity timeout changed to {seconds}s");
                 next_poll = Instant::now();
             }
             Ok(Command::SetBrightness(value)) => {
@@ -243,6 +251,7 @@ fn run_worker(
                             if active_confirmations >= 2 {
                                 is_idle = false;
                                 idle_confirmations = 0;
+                                log::info!("User activity detected; restoring keyboard lighting");
                             }
                         } else {
                             active_confirmations = 0;
@@ -252,6 +261,7 @@ fn run_worker(
                         if idle_confirmations >= 2 {
                             is_idle = true;
                             active_confirmations = 0;
+                            log::info!("Idle timeout reached; fading keyboard lighting");
                         }
                     } else {
                         idle_confirmations = 0;
@@ -269,6 +279,7 @@ fn run_worker(
                     let should_report = last_monitor_error
                         .is_none_or(|last| now.duration_since(last) >= Duration::from_secs(8));
                     if should_report {
+                        log::warn!("Could not read desktop idle time: {error}");
                         set_status(
                             &status,
                             &format!("Desktop idle detection unavailable: {error}"),
@@ -305,6 +316,7 @@ fn run_worker(
                 match AcerControlDBus::new() {
                     Ok(bus) => hardware = Some(bus),
                     Err(error) => {
+                        log::error!("Keyboard control D-Bus connection failed: {error}");
                         set_status(&status, &format!("Keyboard control unavailable: {error}"));
                         continue;
                     }
@@ -318,6 +330,7 @@ fn run_worker(
                 Ok(()) => last_sent = Some(output),
                 Err(error) => {
                     hardware = None;
+                    log::error!("Keyboard brightness update failed: {error}");
                     set_status(&status, &format!("Could not fade keyboard lighting: {error}"));
                 }
             }
@@ -336,6 +349,10 @@ fn set_status(status: &Mutex<String>, message: &str) {
 #[derive(Default)]
 struct DesktopIdleMonitor {
     session: Option<Connection>,
+    wayland: Option<Result<crate::wayland_idle::WaylandIdleMonitor, String>>,
+    active_source: Option<&'static str>,
+    kde_screensaver: Option<bool>,
+    api_probe_logged: bool,
 }
 
 impl DesktopIdleMonitor {
@@ -343,10 +360,11 @@ impl DesktopIdleMonitor {
         if self.session.is_none() {
             self.session = Some(Connection::session().map_err(|error| error.to_string())?);
         }
-        let Some(session) = self.session.as_ref() else {
+        let Some(session) = self.session.clone() else {
             return Err("Desktop idle detection is unavailable".into());
         };
 
+        let mut dbus_errors = Vec::new();
         for (service, path) in [
             (
                 "org.freedesktop.ScreenSaver",
@@ -355,28 +373,113 @@ impl DesktopIdleMonitor {
             ("org.freedesktop.ScreenSaver", "/ScreenSaver"),
             ("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver"),
         ] {
-            if let Ok(proxy) = Proxy::new(
-                session,
+            match Proxy::new(
+                &session,
                 service,
                 path,
                 "org.freedesktop.ScreenSaver",
             ) {
-                if let Ok(idle_seconds) = proxy.call::<_, _, u32>("GetSessionIdleTime", &()) {
-                    return Ok(idle_seconds);
-                }
+                Ok(proxy) => match proxy.call::<_, _, u32>("GetSessionIdleTime", &()) {
+                    Ok(idle_seconds) => {
+                        let is_kde = *self.kde_screensaver.get_or_insert_with(|| {
+                            is_kde_screensaver(&session, path)
+                        });
+                        if is_kde {
+                            self.log_source("KDE ScreenSaver.GetSessionIdleTime (milliseconds)");
+                            self.log_dbus_probe_errors(&dbus_errors);
+                            return Ok(idle_seconds / 1000);
+                        }
+                        self.log_source("org.freedesktop.ScreenSaver.GetSessionIdleTime");
+                        self.log_dbus_probe_errors(&dbus_errors);
+                        return Ok(idle_seconds);
+                    }
+                    Err(error) => dbus_errors.push(format!(
+                        "{service} {path} GetSessionIdleTime: {error}"
+                    )),
+                },
+                Err(error) => dbus_errors.push(format!("{service} {path}: {error}")),
             }
         }
 
         let mutter = Proxy::new(
-            session,
+            &session,
             "org.gnome.Mutter.IdleMonitor",
             "/org/gnome/Mutter/IdleMonitor/Core",
             "org.gnome.Mutter.IdleMonitor",
-        )
-        .map_err(|error| error.to_string())?;
-        let idle_millis = mutter
-            .call::<_, _, u64>("GetIdletime", &())
-            .map_err(|error| error.to_string())?;
-        Ok((idle_millis / 1000).min(u32::MAX as u64) as u32)
+        );
+        match mutter {
+            Ok(mutter) => match mutter.call::<_, _, u64>("GetIdletime", &()) {
+                Ok(idle_millis) => {
+                    self.log_source("org.gnome.Mutter.IdleMonitor.GetIdletime");
+                    self.log_dbus_probe_errors(&dbus_errors);
+                    return Ok((idle_millis / 1000).min(u32::MAX as u64) as u32);
+                }
+                Err(error) => dbus_errors.push(format!(
+                    "org.gnome.Mutter.IdleMonitor.GetIdletime: {error}"
+                )),
+            },
+            Err(error) => dbus_errors.push(format!("Mutter idle monitor: {error}")),
+        }
+
+        self.log_dbus_probe_errors(&dbus_errors);
+
+        let wayland_session = std::env::var("XDG_SESSION_TYPE")
+            .is_ok_and(|session_type| session_type.eq_ignore_ascii_case("wayland"))
+            || std::env::var_os("WAYLAND_DISPLAY").is_some();
+        if wayland_session {
+            if self.wayland.is_none() {
+                log::info!("D-Bus idle counters unavailable; probing Wayland idle protocols");
+                self.wayland = Some(crate::wayland_idle::WaylandIdleMonitor::new());
+            }
+            if self.wayland.as_ref().is_some_and(Result::is_ok) {
+                self.log_source("Wayland idle notification");
+            }
+            if let Some(Ok(monitor)) = &self.wayland {
+                return monitor.seconds_since_activity();
+            }
+            if let Some(Err(error)) = &self.wayland {
+                return Err(format!(
+                    "D-Bus idle APIs unavailable and Wayland idle detection failed: {error}"
+                ));
+            }
+        }
+        Err("no supported desktop idle-time API is available".into())
     }
+
+    fn log_source(&mut self, source: &'static str) {
+        if self.active_source != Some(source) {
+            log::info!("Keyboard inactivity detection using {source}");
+            self.active_source = Some(source);
+        }
+    }
+
+    fn log_dbus_probe_errors(&mut self, errors: &[String]) {
+        if !self.api_probe_logged {
+            for error in errors {
+                log::debug!("Idle API probe failed: {error}");
+            }
+            self.api_probe_logged = true;
+        }
+    }
+}
+
+fn is_kde_screensaver(session: &Connection, path: &str) -> bool {
+    let desktop_is_kde = std::env::var("XDG_CURRENT_DESKTOP")
+        .unwrap_or_default()
+        .split(':')
+        .any(|desktop| {
+            let desktop = desktop.to_ascii_lowercase();
+            desktop.contains("kde") || desktop.contains("plasma")
+        });
+    if desktop_is_kde {
+        return true;
+    }
+    Proxy::new(
+        session,
+        "org.freedesktop.ScreenSaver",
+        path,
+        "org.freedesktop.DBus.Introspectable",
+    )
+    .and_then(|proxy| proxy.call::<_, _, String>("Introspect", &()))
+    .is_ok_and(|xml| xml.contains("<interface name=\"org.kde.screensaver\""))
 }
