@@ -201,9 +201,45 @@ jobs:
             exit 1
           fi
           install -d -m 700 "$RUNNER_TEMP/gnupg"
-          printf '%s\n' "$ACERCTL_REPO_GPG_KEY" | gpg --batch --homedir "$RUNNER_TEMP/gnupg" --import
           printf 'allow-loopback-pinentry\npinentry-mode loopback\n' > "$RUNNER_TEMP/gnupg/gpg.conf"
           chmod 600 "$RUNNER_TEMP/gnupg/gpg.conf"
+
+          key_file="$RUNNER_TEMP/repository-key"
+          imported=0
+
+          import_key() {
+            gpg --batch --homedir "$RUNNER_TEMP/gnupg" --import "$1" >/dev/null 2>&1 || return 1
+            gpg --batch --homedir "$RUNNER_TEMP/gnupg" --list-secret-keys --with-colons 2>/dev/null | grep -q '^sec:'
+          }
+
+          # Accept the armored key as stored, a one-line value with literal
+          # \n escapes, or a base64-encoded armored key.
+          printf '%s' "$ACERCTL_REPO_GPG_KEY" > "$key_file"
+          if import_key "$key_file"; then
+            imported=1
+          else
+            printf '%b' "$ACERCTL_REPO_GPG_KEY" > "$key_file"
+            if import_key "$key_file"; then
+              imported=1
+            else
+              clean="$(printf '%s' "$ACERCTL_REPO_GPG_KEY" | tr -d '\r\n ')"
+              case $((${#clean} % 4)) in
+                2) clean="${clean}==" ;;
+                3) clean="${clean}=" ;;
+              esac
+              if printf '%s' "$clean" | base64 -d > "$key_file" 2>/dev/null && import_key "$key_file"; then
+                imported=1
+              fi
+            fi
+          fi
+          rm -f "$key_file"
+
+          if [[ "$imported" -ne 1 ]]; then
+            echo "Secret ACERCTL_REPO_GPG_KEY does not contain a usable OpenPGP private key." >&2
+            echo "Store the armored private key, a one-line key with \\n escapes, or its base64 encoding." >&2
+            exit 1
+          fi
+          gpg --batch --homedir "$RUNNER_TEMP/gnupg" --list-secret-keys --keyid-format LONG
 
       - name: Build signed repositories
         env:

@@ -1,7 +1,7 @@
 project(
     'libacercontrol',
     'c',
-    version: '3.0.3',
+    version: '3.0.4',
     default_options: ['warning_level=3'],
 )
 
