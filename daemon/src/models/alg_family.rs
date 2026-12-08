@@ -353,6 +353,10 @@ impl HardwareBackend for AlgFamilyBackend {
         flexicharger::read_status()
     }
 
+    fn set_flexicharger_limits(&self, enabled: bool, start: u8, stop: u8) -> Result<(), String> {
+        flexicharger::write_limits(enabled, start, stop)
+    }
+
     fn get_performance_mode(&self) -> Result<Option<u8>, String> {
         performance::read_status()
     }

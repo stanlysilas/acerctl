@@ -36,10 +36,8 @@ impl ControlCenter {
         let mut content = column![
             row![
                 column![
-                    text("System controls").size(14).color(TEXT),
-                    text("Fn-key changes are reflected here when the desktop reports their state.")
-                        .size(12)
-                        .color(MUTED)
+                    components::section_title("System controls"),
+                    components::section_hint("Fn-key changes are reflected here when the desktop reports their state.")
                 ]
                 .spacing(5),
                 iced::widget::Space::new().width(Fill),
@@ -49,6 +47,7 @@ impl ControlCenter {
                     Some(Message::RefreshSystemControls),
                 ),
             ]
+            .width(Fill)
             .align_y(Alignment::Center),
         ]
         .spacing(14);
@@ -69,6 +68,7 @@ impl ControlCenter {
                         Some(Message::ToggleSystemControl(id.to_owned()))
                     )
                 ]
+                .width(Fill)
                 .align_y(Alignment::Center)
                 .into(),
                 Err(error) => row![
@@ -80,6 +80,7 @@ impl ControlCenter {
                     iced::widget::Space::new().width(Fill),
                     text("Unavailable").size(11).color(MUTED),
                 ]
+                .width(Fill)
                 .align_y(Alignment::Center)
                 .into(),
             };

@@ -10,7 +10,7 @@ use super::super::{ChartMode, ControlCenter, Message};
 
 impl ControlCenter {
     pub(super) fn cooling_view(&self) -> Element<'_, Message> {
-        let mode = panel(column![text("Fan mode").size(12).color(MUTED),
+        let mode = panel(column![components::section_title("Fan mode"),
             row![components::choice_button("Auto", self.fan_mode == components::FanMode::Auto, Message::SetFanMode(components::FanMode::Auto)),
                 components::choice_button("Max", self.fan_mode == components::FanMode::Max, Message::SetFanMode(components::FanMode::Max)),
                 components::choice_button("Custom", self.fan_mode == components::FanMode::Custom, Message::SetFanMode(components::FanMode::Custom))].spacing(10),
@@ -74,11 +74,11 @@ impl ControlCenter {
                 .into()
             };
         let curves_enabled = self.fan_mode == components::FanMode::Custom;
-        let curves = panel(column![row![text("Custom fan curve").size(12).color(MUTED), iced::widget::Space::new().width(Fill), components::compact_action_icon_button(
-                    "rotate", "Reset", curves_enabled.then_some(Message::ResetFanCurve))].align_y(Alignment::Center),
-            text("Set two points for each fan. The daemon adjusts fan duty from CPU and GPU temperatures every 2 seconds; it returns control to Auto at 90°C or if a temperature reading fails.").size(13).color(MUTED),
+        let curves = panel(column![row![components::section_title("Custom fan curve"), iced::widget::Space::new().width(Fill), components::compact_action_icon_button(
+                    "rotate", "Reset", curves_enabled.then_some(Message::ResetFanCurve))].width(Fill).align_y(Alignment::Center),
+            components::section_hint("Set two points for each fan. The daemon adjusts fan duty from CPU and GPU temperatures every 2 seconds; it returns control to Auto at 90°C or if a temperature reading fails."),
             column![curve_channel("CPU fan", 0, &self.fan_curve), curve_channel("GPU fan", 4, &self.fan_curve)].spacing(12),
-            row![iced::widget::Space::new().width(Fill), components::compact_action_button(if curves_enabled { "Apply custom fan curve" } else { "Select Custom to edit the fan curve" }, curves_enabled.then_some(Message::ApplyFanCurve))]
+            row![iced::widget::Space::new().width(Fill), components::compact_action_button(if curves_enabled { "Apply custom fan curve" } else { "Select Custom to edit the fan curve" }, curves_enabled.then_some(Message::ApplyFanCurve))].width(Fill)
         ].spacing(12));
         let latest = self.dashboard_samples.back().copied().unwrap_or_default();
         let fan_mode = match self.fan_mode {

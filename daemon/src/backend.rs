@@ -33,9 +33,15 @@ pub trait HardwareBackend: Send + Sync {
     fn get_cpu_fan_rpm(&self) -> Result<i32, String>;
     fn get_gpu_fan_rpm(&self) -> Result<i32, String>;
 
-    /// Read-only firmware charging thresholds, when the model exposes them.
+    /// Firmware charging thresholds, when the model exposes them.
     fn get_flexicharger_status(&self) -> Result<(bool, u8, u8, Vec<u8>, Vec<u8>), String> {
         Err("FlexiCharger status is unavailable on this device".into())
+    }
+
+    /// Apply a firmware charging window. Only values reported by the firmware
+    /// are accepted; the driver verifies the change and reports the result.
+    fn set_flexicharger_limits(&self, _enabled: bool, _start: u8, _stop: u8) -> Result<(), String> {
+        Err("FlexiCharger limits are unavailable on this device".into())
     }
 
     /// Read-only last performance mode applied through AcerCtl, when supported.

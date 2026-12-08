@@ -1,6 +1,8 @@
 use iced::widget::{button, column, row, text};
 use iced::{Alignment, Element};
 
+use crate::components;
+
 use super::super::theme::{MUTED, TEXT};
 use super::super::widgets::{panel, rounded_avatar};
 use super::super::{ControlCenter, Message};
@@ -12,12 +14,8 @@ impl ControlCenter {
             .as_ref()
             .and_then(|result| result.as_ref().ok());
         let mut entries = column![
-            text("AcerCtl maintainers").size(14).color(TEXT),
-            text(
-                "Project maintainers and contributors."
-            )
-            .size(12)
-            .color(MUTED)
+            components::section_title("AcerCtl maintainers"),
+            components::section_hint("Project maintainers and contributors.")
         ]
         .spacing(5);
         if self.maintainers_loading {

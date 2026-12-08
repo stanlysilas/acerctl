@@ -8,7 +8,7 @@ community links.
 
 - Native Rust interface built with iced (X11 and Wayland)
 - Dashboard
-- Read-only Battery status and firmware charging-limit reporting
+- FlexiCharger charging windows and firmware battery status
 - Read-only Performance profile status where supported
 - System Controls for camera, touchpad, and airplane mode
 - Optional restore-at-login for system controls
@@ -34,9 +34,14 @@ Currently tested on
 - Acer ALG AL15G-52
 
 The ALG AL15G-52 and AL15G-53 use one shared ALG-family backend. Other
-Clevo-based Acer laptops may work but are currently untested. Battery charging
-thresholds are read-only in the app; change them in BIOS and refresh the Battery
-page to confirm. Performance profile readback is currently limited to the
+Clevo-based Acer laptops may work but are currently untested. The Battery page
+applies charging windows through the firmware's own FlexiCharger command. It
+offers only the start and stop percentages the firmware reports, rejects
+windows the firmware does not offer, and reads the setting back after applying
+it. Use **Refresh** to reread it after changing it in BIOS. The write path
+follows the AL15G-52 FlexiCharger implementation; it has not been exercised on
+physical hardware in this repository, so confirm the result on your model.
+Performance profile readback is currently limited to the
 verified AL15G-53 firmware path; other hardware may show the last profile set by
 AcerCtl or report it unavailable.
 
@@ -326,13 +331,13 @@ telemetry-worker/
 - Keyboard RGB and live keyboard preview
 - Fan monitoring, modes, and custom CPU/GPU curves
 - Camera, touchpad, and airplane-mode controls
-- Battery and supported firmware performance-profile status
+- FlexiCharger charging windows and supported performance-profile status
 - Maintainers page, installation counter, and update checks
 - D-Bus daemon, DKMS driver, package hooks, and initramfs integration
 
 ### Planned
 
-- Broader performance-profile and battery controls
+- Broader performance-profile and battery controls for other models
 - Manual fan control
 - Firmware updates
 

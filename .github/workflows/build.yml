@@ -155,11 +155,23 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Select curated release notes
+        id: notes
+        run: |
+          notes=".github/release-notes/${GITHUB_REF_NAME}.md"
+          if [ -f "$notes" ]; then
+            echo "custom=true" >> "$GITHUB_OUTPUT"
+            echo "path=$notes" >> "$GITHUB_OUTPUT"
+          else
+            echo "custom=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          name: Acer Ctl ${{ github.ref_name }}
-          generate_release_notes: true
+          name: AcerCtl ${{ github.ref_name }}
+          body_path: ${{ steps.notes.outputs.custom == 'true' && steps.notes.outputs.path || '' }}
+          generate_release_notes: ${{ steps.notes.outputs.custom != 'true' }}
           files: dist/*
 
   # Signed APT, DNF and pacman repositories on GitHub Pages.

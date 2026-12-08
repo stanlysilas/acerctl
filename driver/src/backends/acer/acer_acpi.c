@@ -25,6 +25,8 @@
 #include <linux/mutex.h>
 #include <linux/string.h>
 #include <linux/dmi.h>
+#include <linux/delay.h>
+#include <linux/slab.h>
 #include "acer_interfaces.h"
 
 #define DRIVER_NAME			"acer_acpi"
@@ -49,10 +51,11 @@ static struct acer_acpi_driver_data_t *active_driver_data = NULL;
 
 #define ACER_FLEXICHARGE_BUFFER_SIZE 256
 
-/* The read-only status getters are exposed for the ALG family, including
- * newer BIOS revisions. They never write firmware, so the firmware itself
- * rejects an unsupported request; writes continue to use the separately
- * guarded ioctl paths. */
+/* The read-only performance-profile status getter is exposed for the ALG
+ * family, including newer BIOS revisions. It never writes firmware, so the
+ * firmware itself rejects an unsupported request; other writes continue to use
+ * the separately guarded ioctl paths. FlexiCharger has its own typed setter
+ * below and does not use this guard. */
 static bool acer_alg_status_read_supported(void)
 {
 	const char *product = dmi_get_system_info(DMI_PRODUCT_NAME);
@@ -63,33 +66,48 @@ static bool acer_alg_status_read_supported(void)
 	return strstr(product, "ALG") != NULL;
 }
 
-/* The getter is enabled only for ALG models. Never expose a setter through
- * this interface. */
+/* The getter and the typed charging-window setter are enabled only for the
+ * ALG family and the Aspire Lite AL15G-52. The setter accepts only an enable
+ * flag and the start/stop percentages that the firmware itself reported; it
+ * never accepts a raw DSM payload. */
+#define ACER_FLEXICHARGER_GET 30
+#define ACER_FLEXICHARGER_SET 31
+#define ACER_FLEXICHARGER_ENABLED 0
+#define ACER_FLEXICHARGER_START 1
+#define ACER_FLEXICHARGER_STOP 2
+#define ACER_FLEXICHARGER_STARTS_FIRST 16
+#define ACER_FLEXICHARGER_STARTS_END 32
+#define ACER_FLEXICHARGER_STOPS_FIRST 32
+#define ACER_FLEXICHARGER_STOPS_END 48
+
 static bool acer_flexicharger_read_supported(void)
 {
-	return acer_alg_status_read_supported();
+	const char *product = dmi_get_system_info(DMI_PRODUCT_NAME);
+
+	if (!dmi_match(DMI_SYS_VENDOR, "Acer") || !product)
+		return false;
+
+	/* The Aspire Lite AL15G-52 reports "AL15G-52" rather than "ALG". */
+	return strstr(product, "ALG") != NULL ||
+	       strstr(product, "AL15G-52") != NULL;
 }
 
-static ssize_t flexicharger_status_show(struct device *dev,
-					struct device_attribute *attr,
-					char *buffer)
+static int acer_flexicharger_call(struct acer_acpi_driver_data_t *driver_data,
+				  u8 subcommand, const u8 *payload, u8 *output)
 {
-	struct acer_acpi_driver_data_t *driver_data = READ_ONCE(active_driver_data);
 	union acpi_object argument, package, *result;
 	u8 request[ACER_FLEXICHARGE_BUFFER_SIZE] = { 0 };
 	guid_t uuid;
-	ssize_t length = 0;
-	unsigned int i;
+	int error = 0;
 
-	if (!acer_flexicharger_read_supported())
-		return -EOPNOTSUPP;
 	if (!driver_data || !driver_data->adev)
 		return -ENODEV;
 	if (guid_parse(ACER_ACPI_DSM_UUID, &uuid))
 		return -EINVAL;
+	request[0] = subcommand;
+	if (payload)
+		memcpy(request + 1, payload, 3);
 
-	/* DSM function 4, subcommand 30 is the firmware charging-state getter. */
-	request[0] = 30;
 	argument.type = ACPI_TYPE_BUFFER;
 	argument.buffer.length = sizeof(request);
 	argument.buffer.pointer = request;
@@ -102,33 +120,187 @@ static ssize_t flexicharger_status_show(struct device *dev,
 	mutex_unlock(&acer_dchu_eval_lock);
 	if (!result)
 		return -EIO;
-	if (result->type != ACPI_TYPE_BUFFER ||
-	    result->buffer.length != ACER_FLEXICHARGE_BUFFER_SIZE ||
-	    !result->buffer.pointer) {
-		ACPI_FREE(result);
-		return -EPROTO;
+
+	if (output) {
+		if (result->type != ACPI_TYPE_BUFFER ||
+		    result->buffer.length != ACER_FLEXICHARGE_BUFFER_SIZE ||
+		    !result->buffer.pointer)
+			error = -EPROTO;
+		else
+			memcpy(output, result->buffer.pointer,
+			       ACER_FLEXICHARGE_BUFFER_SIZE);
+	} else if (result->type == ACPI_TYPE_INTEGER) {
+		/* Setters acknowledge with their own function number. */
+		if (result->integer.value != 4)
+			error = -EPROTO;
+	} else if (result->type != ACPI_TYPE_BUFFER ||
+		   result->buffer.length != ACER_FLEXICHARGE_BUFFER_SIZE) {
+		error = -EPROTO;
 	}
+	ACPI_FREE(result);
+	return error;
+}
+
+static bool acer_flexicharger_window_valid(const u8 *data, u8 enabled, u8 start,
+					   u8 stop)
+{
+	unsigned int i;
+	bool start_found = false, stop_found = false;
+
+	if (data[ACER_FLEXICHARGER_ENABLED] > 1 ||
+	    data[ACER_FLEXICHARGER_START] >= data[ACER_FLEXICHARGER_STOP] ||
+	    data[ACER_FLEXICHARGER_STOP] > 100)
+		return false;
+	if (enabled > 1 || start >= stop || stop > 100)
+		return false;
+	if (!enabled)
+		return start == 95 && stop == 100;
+	for (i = ACER_FLEXICHARGER_STARTS_FIRST; i < ACER_FLEXICHARGER_STARTS_END; i++)
+		if (data[i] && data[i] == start)
+			start_found = true;
+	for (i = ACER_FLEXICHARGER_STOPS_FIRST; i < ACER_FLEXICHARGER_STOPS_END; i++)
+		if (data[i] && data[i] == stop)
+			stop_found = true;
+	return start_found && stop_found;
+}
+
+static ssize_t flexicharger_status_show(struct device *dev,
+					struct device_attribute *attr,
+					char *buffer)
+{
+	struct acer_acpi_driver_data_t *driver_data = READ_ONCE(active_driver_data);
+	u8 data[ACER_FLEXICHARGE_BUFFER_SIZE];
+	ssize_t length = 0;
+	unsigned int i;
+	int error;
+
+	if (!acer_flexicharger_read_supported())
+		return -EOPNOTSUPP;
+
+	/* DSM function 4, subcommand 30 is the firmware charging-state getter. */
+	error = acer_flexicharger_call(driver_data, ACER_FLEXICHARGER_GET, NULL,
+				       data);
+	if (error)
+		return error;
 	for (i = 0; i < ACER_FLEXICHARGE_BUFFER_SIZE; i++) {
-		length += sysfs_emit_at(buffer, length, "%02x",
-				       result->buffer.pointer[i]);
+		length += sysfs_emit_at(buffer, length, "%02x", data[i]);
 	}
 	length += sysfs_emit_at(buffer, length, "\n");
-	ACPI_FREE(result);
 	return length;
 }
 static DEVICE_ATTR_RO(flexicharger_status);
 
-static int acer_flexicharge_add_read_attribute(struct device *dev)
+static ssize_t flexicharger_limits_show(struct device *dev,
+					struct device_attribute *attr,
+					char *buffer)
 {
+	struct acer_acpi_driver_data_t *driver_data = READ_ONCE(active_driver_data);
+	u8 data[ACER_FLEXICHARGE_BUFFER_SIZE];
+	int error;
+
 	if (!acer_flexicharger_read_supported())
-		return 0;
-	return device_create_file(dev, &dev_attr_flexicharger_status);
+		return -EOPNOTSUPP;
+	error = acer_flexicharger_call(driver_data, ACER_FLEXICHARGER_GET, NULL,
+				       data);
+	if (error)
+		return error;
+	return sysfs_emit(buffer, "%u %u %u\n", data[ACER_FLEXICHARGER_ENABLED],
+			  data[ACER_FLEXICHARGER_START],
+			  data[ACER_FLEXICHARGER_STOP]);
 }
 
-static void acer_flexicharge_remove_read_attribute(struct device *dev)
+static ssize_t flexicharger_limits_store(struct device *dev,
+					 struct device_attribute *attr,
+					 const char *buffer, size_t count)
 {
-	if (dev && acer_flexicharger_read_supported())
+	struct acer_acpi_driver_data_t *driver_data = READ_ONCE(active_driver_data);
+	u8 data[ACER_FLEXICHARGE_BUFFER_SIZE], check[ACER_FLEXICHARGE_BUFFER_SIZE];
+	u8 payload[3];
+	char *copy, *cursor, *token;
+	int value[3], fields = 0, error = 0;
+	unsigned int attempt;
+
+	if (!acer_flexicharger_read_supported())
+		return -EOPNOTSUPP;
+	if (!count || count > 64 || memchr(buffer, '\0', count))
+		return -EINVAL;
+
+	copy = kstrndup(buffer, count, GFP_KERNEL);
+	if (!copy)
+		return -ENOMEM;
+	cursor = copy;
+	while ((token = strsep(&cursor, " \t\n")) != NULL) {
+		if (!*token)
+			continue;
+		if (fields == 3 || kstrtoint(token, 10, &value[fields])) {
+			error = -EINVAL;
+			break;
+		}
+		fields++;
+	}
+	kfree(copy);
+	if (error)
+		return error;
+	if (fields != 3)
+		return -EINVAL;
+
+	if (value[0] < 0 || value[0] > 1 || value[1] < 0 || value[1] > 100 ||
+	    value[2] < 0 || value[2] > 100)
+		return -EINVAL;
+	error = acer_flexicharger_call(driver_data, ACER_FLEXICHARGER_GET, NULL,
+				       data);
+	if (error)
+		return error;
+	payload[0] = value[0];
+	payload[1] = value[1];
+	payload[2] = value[2];
+	if (!acer_flexicharger_window_valid(data, payload[0], payload[1],
+					    payload[2]))
+		return -EINVAL;
+
+	error = acer_flexicharger_call(driver_data, ACER_FLEXICHARGER_SET, payload,
+				       NULL);
+	if (error)
+		return error;
+
+	/* Confirm the firmware applied the requested window. */
+	for (attempt = 0; attempt < 10; attempt++) {
+		error = acer_flexicharger_call(driver_data, ACER_FLEXICHARGER_GET,
+					       NULL, check);
+		if (error)
+			return error;
+		if (!memcmp(check, payload, sizeof(payload)))
+			return count;
+		msleep(50);
+	}
+	return -EIO;
+}
+static DEVICE_ATTR(flexicharger_limits, 0644, flexicharger_limits_show,
+		   flexicharger_limits_store);
+
+static int acer_flexicharge_add_attributes(struct device *dev)
+{
+	int error;
+
+	if (!acer_flexicharger_read_supported())
+		return 0;
+	error = device_create_file(dev, &dev_attr_flexicharger_status);
+	if (error)
+		return error;
+	error = device_create_file(dev, &dev_attr_flexicharger_limits);
+	if (error) {
 		device_remove_file(dev, &dev_attr_flexicharger_status);
+		return error;
+	}
+	return 0;
+}
+
+static void acer_flexicharge_remove_attributes(struct device *dev)
+{
+	if (!dev || !acer_flexicharger_read_supported())
+		return;
+	device_remove_file(dev, &dev_attr_flexicharger_limits);
+	device_remove_file(dev, &dev_attr_flexicharger_status);
 }
 
 /*
@@ -348,12 +520,12 @@ static int acer_acpi_attach(struct acpi_device *device, struct device *owner)
 	driver_data->adev = device;
 	driver_data->dev = owner;
 	driver_data->acer_interface = &acer_acpi_interface;
-	ret = acer_flexicharge_add_read_attribute(owner);
+	ret = acer_flexicharge_add_attributes(owner);
 	if (ret)
 		return ret;
 	ret = acer_performance_mode_add_read_attribute(owner);
 	if (ret) {
-		acer_flexicharge_remove_read_attribute(owner);
+		acer_flexicharge_remove_attributes(owner);
 		return ret;
 	}
 
@@ -374,7 +546,7 @@ static void acer_acpi_detach(void)
 {
 	pr_debug("acer_acpi driver remove\n");
 	if (active_driver_data) {
-		acer_flexicharge_remove_read_attribute(active_driver_data->dev);
+		acer_flexicharge_remove_attributes(active_driver_data->dev);
 		acer_performance_mode_remove_read_attribute(active_driver_data->dev);
 	}
 	acer_keyboard_remove_interface(&acer_acpi_interface);
@@ -443,12 +615,12 @@ static int acer_acpi_probe(struct platform_device *pdev)
 	driver_data->adev = adev;
 	driver_data->dev = &pdev->dev;
 	driver_data->acer_interface = &acer_acpi_interface;
-	ret = acer_flexicharge_add_read_attribute(&pdev->dev);
+	ret = acer_flexicharge_add_attributes(&pdev->dev);
 	if (ret)
 		return ret;
 	ret = acer_performance_mode_add_read_attribute(&pdev->dev);
 	if (ret) {
-		acer_flexicharge_remove_read_attribute(&pdev->dev);
+		acer_flexicharge_remove_attributes(&pdev->dev);
 		return ret;
 	}
 

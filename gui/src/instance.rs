@@ -118,7 +118,7 @@ pub fn activate_or_launch_window() -> Result<(), String> {
         .stderr(std::process::Stdio::null())
         .spawn()
         .map(|_| ())
-        .map_err(|error| format!("Could not open Acer Ctl: {error}"))
+        .map_err(|error| format!("Could not open AcerCtl: {error}"))
 }
 
 pub fn request_background_quit() {

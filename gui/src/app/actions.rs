@@ -117,7 +117,7 @@ impl ControlCenter {
                     self.tray_ready = false;
                 }
                 if self.tray_ready || !enabled {
-                    self.notice(true, if enabled { "Closing the window will leave the background service in the system tray." } else { "Closing the window will exit Acer Ctl when no background timeout is active." });
+                    self.notice(true, if enabled { "Closing the window will leave the background service in the system tray." } else { "Closing the window will exit AcerCtl when no background timeout is active." });
                 }
             }
             Err(error) => {
@@ -173,10 +173,7 @@ impl ControlCenter {
                     return iced::Task::perform(crate::maintainers::load(), Message::MaintainersLoaded);
                 }
                 if page == Page::Battery {
-                    self.battery_status = Some(
-                        libacercontrol::dbus::AcerControlDBus::new()
-                            .and_then(|bus| bus.flexicharger_status()),
-                    );
+                    self.refresh_battery();
                 }
                 if page == Page::Performance {
                     self.performance_status = Some(
@@ -331,11 +328,32 @@ impl ControlCenter {
             Message::TimeoutChanged(value) => self.apply_timeout(value.seconds()),
             Message::MinimizeToTrayChanged(enabled) => self.apply_minimize_to_tray(enabled),
             Message::RefreshStatus => self.about_info = about::AboutInfo::collect(),
-            Message::RefreshBattery => {
-                self.battery_status = Some(
-                    libacercontrol::dbus::AcerControlDBus::new()
-                        .and_then(|bus| bus.flexicharger_status()),
-                );
+            Message::RefreshBattery => self.refresh_battery(),
+            Message::BatteryCustomChanged(value) => self.battery_custom = value,
+            Message::BatteryStartChanged(value) => self.battery_start = value,
+            Message::BatteryStopChanged(value) => self.battery_stop = value,
+            Message::ApplyBatteryLimits => {
+                let (enabled, start, stop) = if self.battery_custom {
+                    (true, self.battery_start, self.battery_stop)
+                } else {
+                    (false, 95, 100)
+                };
+                let result = libacercontrol::dbus::AcerControlDBus::new()
+                    .and_then(|bus| bus.set_flexicharger_limits(enabled, start, stop));
+                self.refresh_battery();
+                self.battery_apply_status = match result {
+                    Err(error) => format!("Charging change failed: {error}."),
+                    Ok(()) => match &self.battery_status {
+                        Some(Ok((current_enabled, current_start, current_stop, _, _)))
+                            if (*current_enabled, *current_start, *current_stop)
+                                == (enabled, start, stop) =>
+                        {
+                            "Firmware confirmed the charging limits.".into()
+                        }
+                        Some(Ok(_)) => "Firmware reported a different charging window.".into(),
+                        _ => String::new(),
+                    },
+                };
             }
             Message::RefreshPerformance => {
                 self.performance_status = Some(
@@ -612,6 +630,26 @@ impl ControlCenter {
             }
         }
         Task::none()
+    }
+
+    fn refresh_battery(&mut self) {
+        let result =
+            libacercontrol::dbus::AcerControlDBus::new().and_then(|bus| bus.flexicharger_status());
+        if let Ok((enabled, start, stop, starts, stops)) = &result {
+            self.battery_custom = *enabled;
+            self.battery_start = if starts.contains(start) {
+                *start
+            } else {
+                starts.first().copied().unwrap_or(0)
+            };
+            self.battery_stop = if stops.contains(stop) {
+                *stop
+            } else {
+                stops.last().copied().unwrap_or(0)
+            };
+            self.battery_apply_status.clear();
+        }
+        self.battery_status = Some(result);
     }
 
     fn apply_keyboard_settings(&mut self) {

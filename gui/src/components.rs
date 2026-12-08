@@ -19,6 +19,28 @@ pub enum AnimationMode {
     Rainbow,
 }
 
+/// Typography scale shared by every page. Keep new text inside these roles.
+pub const TITLE_SIZE: f32 = 14.0;
+pub const FIELD_SIZE: f32 = 13.0;
+pub const BODY_SIZE: f32 = 12.0;
+pub const CAPTION_SIZE: f32 = 11.0;
+
+pub fn section_title<'a>(label: &'a str) -> iced::widget::Text<'a, Theme> {
+    text(label).size(TITLE_SIZE).color(TEXT)
+}
+
+pub fn field_label<'a>(label: &'a str) -> iced::widget::Text<'a, Theme> {
+    text(label).size(FIELD_SIZE).color(TEXT)
+}
+
+pub fn section_hint<'a>(label: &'a str) -> iced::widget::Text<'a, Theme> {
+    text(label).size(BODY_SIZE).color(MUTED)
+}
+
+pub fn caption<'a>(label: &'a str) -> iced::widget::Text<'a, Theme> {
+    text(label).size(CAPTION_SIZE).color(MUTED)
+}
+
 pub const PRIMARY_WHITE: Color = Color::from_rgb(0.985, 0.985, 0.985);
 pub const DARK_CHARCOAL: Color = Color::from_rgb(0.180, 0.180, 0.180);
 pub const MUTED_GRAY: Color = Color::from_rgb(0.565, 0.565, 0.565);
@@ -295,7 +317,7 @@ fn button_style(selected: bool, collapsed: bool, status: button::Status) -> butt
 pub fn update_notice(version: &str, release_url: String) -> Element<'static, Message> {
     container(
         row![
-            text(format!("Acer Ctl {version} is available."))
+            text(format!("AcerCtl {version} is available."))
                 .size(12)
                 .color(ACCENT)
                 .width(Fill),

@@ -150,7 +150,7 @@ pub fn set_login_autostart(enabled: bool) -> Result<(), String> {
         .replace('\\', "\\\\")
         .replace('"', "\\\"");
     let contents = format!(
-        "[Desktop Entry]\nType=Application\nName=Acer Ctl Background Service\nComment=Provide system tray controls and keyboard inactivity dimming\nExec=\"{escaped_executable}\" --background\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"
+        "[Desktop Entry]\nType=Application\nName=AcerCtl Background Service\nComment=Provide system tray controls and keyboard inactivity dimming\nExec=\"{escaped_executable}\" --background\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"
     );
     let temporary = entry.with_extension("desktop.tmp");
     std::fs::write(&temporary, contents).map_err(|error| error.to_string())?;

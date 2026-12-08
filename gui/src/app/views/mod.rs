@@ -1,3 +1,4 @@
+mod battery;
 mod cooling;
 mod dashboard;
 mod keyboard;
@@ -20,7 +21,7 @@ use super::{ControlCenter, Message, Page};
 impl ControlCenter {
     pub(crate) fn view(&self) -> Element<'_, Message> {
         let labels_visible = self.sidebar_width > 112.0;
-        let brand_title = container(text("Acer Ctl").size(22).color(PRIMARY_WHITE)).center_x(Fill);
+        let brand_title = container(text("AcerCtl").size(22).color(PRIMARY_WHITE)).center_x(Fill);
         let toggle_icon = if self.sidebar_collapsed {
             "angles-right"
         } else {
@@ -58,6 +59,7 @@ impl ControlCenter {
         );
         let brand: Element<'_, Message> = if labels_visible {
             row![brand_title, iced::widget::Space::new().width(Fill), toggle]
+                .width(Fill)
                 .align_y(Alignment::Center)
                 .into()
         } else {

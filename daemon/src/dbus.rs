@@ -46,6 +46,17 @@ impl AcerControlDBus {
             .map_err(zbus::fdo::Error::Failed)
     }
 
+    async fn set_flexicharger_limits(
+        &self,
+        enabled: bool,
+        start: u8,
+        stop: u8,
+    ) -> zbus::fdo::Result<()> {
+        self.service
+            .set_flexicharger_limits(enabled, start, stop)
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
     async fn get_performance_mode(&self) -> zbus::fdo::Result<(bool, u8)> {
         self.service
             .get_performance_mode()

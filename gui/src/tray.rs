@@ -17,7 +17,7 @@ impl Tray for ControlCenterTray {
     }
 
     fn title(&self) -> String {
-        "Acer Ctl".to_owned()
+        "AcerCtl".to_owned()
     }
 
     fn icon_name(&self) -> String {
@@ -46,7 +46,7 @@ impl Tray for ControlCenterTray {
 
         vec![
             StandardItem {
-                label: "Open Acer Ctl".to_owned(),
+                label: "Open AcerCtl".to_owned(),
                 icon_name: "acerctl".to_owned(),
                 activate: Box::new(|_| {
                     ACTIVATE_REQUESTED.store(true, Ordering::Release);

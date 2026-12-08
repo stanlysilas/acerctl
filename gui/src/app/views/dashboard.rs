@@ -86,7 +86,7 @@ impl ControlCenter {
             fa_icon_solid::<Theme>("wave-square")
                 .size(14.0_f32)
                 .color(PRIMARY_WHITE),
-            text("Live history").size(13).color(TEXT),
+            components::section_title("Live history"),
             iced::widget::Space::new().width(Fill),
             text("● CPU").size(11).color(PRIMARY_WHITE),
             text(format!("● {}", self.gpu_vendor.name()))
@@ -101,6 +101,7 @@ impl ControlCenter {
             ),
         ]
         .spacing(10)
+        .width(Fill)
         .align_y(Alignment::Center);
         let chart = canvas(HistoryChart {
             samples: self.dashboard_samples.iter().copied().collect(),
@@ -121,7 +122,8 @@ impl ControlCenter {
             //     .size(11)
             //     .color(MUTED),
         ]
-        .align_y(Alignment::Center);
+        .align_y(Alignment::Center)
+        .width(Fill);
         let chart_panel =
             panel(column![chart_header, chart, rule::horizontal(1), chart_footer].spacing(12))
                 .height(Length::Fixed(350.0));
@@ -145,11 +147,12 @@ impl ControlCenter {
             fa_icon_solid::<Theme>("palette")
                 .size(14.0_f32)
                 .color(PRIMARY_WHITE),
-            text("Active keyboard RGB").size(13).color(TEXT),
+            components::section_title("Active keyboard RGB"),
             iced::widget::Space::new().width(Fill),
             compact_badge(effect),
         ]
         .spacing(9)
+        .width(Fill)
         .align_y(Alignment::Center);
         let color_summary = row![
             container(text(" ").size(16))
@@ -186,9 +189,10 @@ impl ControlCenter {
             .spacing(3),
         ]
         .spacing(10)
+        .width(Fill)
         .align_y(Alignment::Center);
         let palette = column![
-            text("Quick palette").size(11).color(MUTED),
+            components::caption("Quick palette"),
             palette_swatches(self.color),
         ]
         .spacing(7);
@@ -212,6 +216,7 @@ impl ControlCenter {
                     iced::widget::Space::new().width(Fill),
                     open_keyboard
                 ]
+                .width(Fill)
                 .align_y(Alignment::Center)
             ]
             .spacing(10),

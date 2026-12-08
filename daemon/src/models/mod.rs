@@ -4,7 +4,7 @@ pub mod performance;
 
 use std::path::PathBuf;
 
-/// Locate a read-only attribute created by the Acer driver for the ACPI device
+/// Locate an attribute created by the Acer driver for the ACPI device
 /// `CLV0001`.
 ///
 /// Kernels before 7.3 attach the attribute to the ACPI device, while newer

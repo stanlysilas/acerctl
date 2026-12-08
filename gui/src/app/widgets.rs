@@ -116,6 +116,20 @@ pub(super) fn color_slider(
     .into()
 }
 
+pub(super) fn status_row<'a>(label: &'a str, value: impl Into<String>) -> Element<'a, Message> {
+    row![
+        text(label)
+            .size(12)
+            .color(MUTED)
+            .width(Length::Fixed(160.0)),
+        text(value.into()).size(13).color(TEXT),
+    ]
+    .spacing(12)
+    .width(Fill)
+    .align_y(Alignment::Center)
+    .into()
+}
+
 pub(super) fn panel<'a>(
     content: impl Into<Element<'a, Message>>,
 ) -> iced::widget::Container<'a, Message> {
@@ -166,6 +180,7 @@ pub(super) fn dashboard_metric(
                 iced::widget::Space::new().width(Fill),
                 fa_icon_solid::<Theme>(icon).size(13.0_f32).color(accent)
             ]
+            .width(Fill)
             .align_y(Alignment::Center),
             row![
                 text(value).size(23).color(TEXT),
@@ -177,6 +192,7 @@ pub(super) fn dashboard_metric(
                 .width(Length::Fixed(58.0))
                 .height(Length::Fixed(27.0))
             ]
+            .width(Fill)
             .align_y(Alignment::Center),
             rule::horizontal(1),
             text(detail.to_owned()).size(10).color(value_color),

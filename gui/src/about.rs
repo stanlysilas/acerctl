@@ -47,7 +47,7 @@ impl AboutInfo {
                 .or_else(|| from_library().ok())
         };
         let mut rows = vec![
-            ("Acer Ctl".to_owned(), format!("v{}", env!("CARGO_PKG_VERSION"))),
+            ("AcerCtl".to_owned(), format!("v{}", env!("CARGO_PKG_VERSION"))),
             (
                 "Control daemon".to_owned(),
                 daemon

@@ -53,6 +53,15 @@ impl AcerService {
         self.backend.get_flexicharger_status()
     }
 
+    pub fn set_flexicharger_limits(
+        &self,
+        enabled: bool,
+        start: u8,
+        stop: u8,
+    ) -> Result<(), String> {
+        self.backend.set_flexicharger_limits(enabled, start, stop)
+    }
+
     pub fn get_performance_mode(&self) -> Result<Option<u8>, String> {
         self.backend.get_performance_mode()
     }

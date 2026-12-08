@@ -38,9 +38,9 @@ impl ControlCenter {
         //     });
         let color_controls = panel(
             column![
-                text("Backlight & color").size(12).color(MUTED),
+                components::section_title("Backlight & color"),
                 row![
-                    text("Brightness").size(14).width(100),
+                    components::field_label("Brightness").width(100),
                     slider(0..=255, self.brightness, Message::BrightnessChanged)
                         .width(Fill)
                         .style(primary_slider_style),
@@ -48,7 +48,7 @@ impl ControlCenter {
                 ]
                 .spacing(12)
                 .align_y(Alignment::Center),
-                text("Keyboard color").size(14).color(TEXT),
+                text("Keyboard color").size(13).color(TEXT),
                 row![
                     column![
                         color_slider("R", to_u8(self.color.r), Message::RedChanged),
@@ -95,20 +95,20 @@ impl ControlCenter {
                 ))
                 .size(12)
                 .color(self.color),
-                text("Quick palette").size(12).color(MUTED),
+                components::section_hint("Quick palette"),
                 palette_swatches(self.color),
             ]
             .spacing(12),
         );
-        let animation = panel(column![text("Keyboard animation").size(12).color(MUTED),
+        let animation = panel(column![components::section_title("Keyboard animation"),
             row![components::choice_button("Off",self.animation_mode == components::AnimationMode::Off,Message::SetAnimation(components::AnimationMode::Off)),components::choice_button("Breathing",self.animation_mode == components::AnimationMode::Breathing,Message::SetAnimation(components::AnimationMode::Breathing)),components::choice_button("Rainbow",self.animation_mode == components::AnimationMode::Rainbow,Message::SetAnimation(components::AnimationMode::Rainbow))].spacing(10),
             // text(if self.animation_mode_confirmed { format!("Selected effect: {}", match self.animation_mode { components::AnimationMode::Off => "Off", components::AnimationMode::Breathing => "Breathing", components::AnimationMode::Rainbow => "Rainbow" }) } else { "Off is assumed at startup; the daemon could not report the saved animation setting.".to_owned() }).size(13).color(MUTED),
         ].spacing(10));
         let inactivity = panel(
             column![
-                text("Fade after inactivity").size(12).color(MUTED),
+                components::section_title("Fade after inactivity"),
                 row![
-                    text("Turn off after").size(13).color(TEXT),
+                    components::field_label("Turn off after"),
                     pick_list(
                         timeout_options,
                         Some(selected_timeout),

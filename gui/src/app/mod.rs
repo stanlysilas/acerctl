@@ -26,6 +26,10 @@ pub(crate) use message::{ChartMode, Message, Page, TimeoutChoice};
 pub(crate) struct ControlCenter {
     page: Page,
     battery_status: Option<Result<(bool, u8, u8, Vec<u8>, Vec<u8>), String>>,
+    battery_custom: bool,
+    battery_start: u8,
+    battery_stop: u8,
+    battery_apply_status: String,
     performance_status: Option<Result<Option<u8>, String>>,
     system_control_status: system_controls::SystemControlState,
     persist_system_controls: bool,
@@ -146,7 +150,7 @@ impl ControlCenter {
             "Could not create a local installation ID.".to_owned()
         };
         Self {
-            page: Page::Dashboard, battery_status: None, performance_status: None, brightness, hex_color: format_hex_color(color), color,
+            page: Page::Dashboard, battery_status: None, battery_custom: false, battery_start: 0, battery_stop: 0, battery_apply_status: String::new(), performance_status: None, brightness, hex_color: format_hex_color(color), color,
             system_control_status: system_controls::SystemControlState::default(), last_system_control_sync: Instant::now(),
             persist_system_controls,
             notice: autostart_error.map(|error| (false, format!("Could not configure login startup for keyboard inactivity: {error}"), Instant::now()))
@@ -157,7 +161,7 @@ impl ControlCenter {
             idle_timeout_seconds, minimize_to_tray, tray_ready: background_ready,
             idle_controller: (!background_ready && idle_timeout_seconds > 0).then(|| keyboard_idle::KeyboardIdleController::new(idle_timeout_seconds, brightness)),
             last_brightness_sync: Instant::now(), last_fan_curve_sync: Instant::now(), about_info: about::AboutInfo::collect(), update_sender, update_receiver,
-            update_checking: false, update_status: "Updates are checked automatically when Acer Ctl starts.".to_owned(), latest_release: None,
+            update_checking: false, update_status: "Updates are checked automatically when AcerCtl starts.".to_owned(), latest_release: None,
             update_notice: None, update_notice_animation: 0.0, auto_update_pending: true,
             installation_id, installation_copied_at: None, telemetry_status, telemetry_registered, telemetry_in_flight: false,
             last_telemetry_attempt: None, telemetry_sender, telemetry_receiver,

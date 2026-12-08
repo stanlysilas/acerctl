@@ -53,6 +53,17 @@ impl AcerControlDBus {
             .map_err(|e| e.to_string())
     }
 
+    pub fn set_flexicharger_limits(
+        &self,
+        enabled: bool,
+        start: u8,
+        stop: u8,
+    ) -> Result<(), String> {
+        self.proxy()?
+            .call::<_, _, ()>("SetFlexichargerLimits", &(enabled, start, stop))
+            .map_err(|e| e.to_string())
+    }
+
     pub fn performance_mode(&self) -> Result<Option<u8>, String> {
         let (known, value): (bool, u8) = self
             .proxy()?

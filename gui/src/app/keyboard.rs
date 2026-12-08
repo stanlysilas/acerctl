@@ -57,6 +57,7 @@ pub(super) fn keyboard_keys(
             iced::widget::Space::new().width(Fill),
             // text("Uniform RGB preview").size(10).color(MUTED)
         ]
+        .width(Fill)
         .align_y(Alignment::Center)
     ]
     .spacing(4);

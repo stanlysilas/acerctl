@@ -63,7 +63,7 @@ fn main() {
     };
 
     let icon_image = image::load_from_memory(include_bytes!("../resources/icons/acerctl.png"))
-        .expect("Failed to load Acer Ctl app icon").into_rgba8();
+        .expect("Failed to load AcerCtl app icon").into_rgba8();
     let (icon_width, icon_height) = icon_image.dimensions();
     let icon = iced::window::icon::from_rgba(icon_image.into_raw(), icon_width, icon_height).ok();
     let settings = iced::window::Settings {
@@ -82,9 +82,9 @@ fn main() {
         ControlCenter::update,
         ControlCenter::view,
     )
-    .title("Acer Ctl")
+    .title("AcerCtl")
     .theme(|_: &ControlCenter| iced::Theme::custom(
-        "Acer Ctl",
+        "AcerCtl",
         iced::theme::Palette {
             background: iced::Color::from_rgb(0.035, 0.039, 0.047),
             text: iced::Color::from_rgb(0.898, 0.914, 0.929),
@@ -100,7 +100,7 @@ fn main() {
     .default_font(Font::with_name("DM Sans"))
     .window(settings);
     if let Err(error) = app.run() {
-        log::error!("Acer Ctl exited with an error: {error}");
+        log::error!("AcerCtl exited with an error: {error}");
         std::process::exit(1);
     }
 }
