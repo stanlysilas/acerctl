@@ -1,7 +1,6 @@
 import Image from "next/image";
 import {
   FaBoxOpen,
-  FaChevronDown,
   FaDiscord,
   FaGithub,
   FaStar,
@@ -19,7 +18,7 @@ import { CardContent } from "@/components/ui/card";
 import supportedModels from "@/data/supported-models.json";
 import FaqList from "@/components/ui/faq-list";
 import SmoothScroll from "@/components/smooth-scroll";
-import CopyCommandBlock from "@/components/copy-command-block";
+import InstallMethodTabs from "@/components/install-method-tabs";
 import CopyrightYear from "@/components/copyright-year";
 import ScrollProgress from "@/components/scroll-progress";
 
@@ -441,7 +440,7 @@ export default async function Home() {
               Get AcerCtl for Linux.
             </h2>
             <p className="mt-4 text-base leading-7 text-muted-foreground">
-              Install a prebuilt package or compile from source.
+              Install the recommended package or build AcerCtl from source.
             </p>
           </div>
           <div className="mt-10 grid auto-rows-fr gap-4 lg:grid-cols-2">
@@ -512,7 +511,7 @@ export default async function Home() {
                         <FaTerminal aria-hidden="true" className="size-4" />
                       </div>
                       <h3 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
-                        Build from source
+                      Install AcerCtl
                       </h3>
                     </div>
                     <Badge
@@ -523,18 +522,11 @@ export default async function Home() {
                     </Badge>
                   </div>
                   <p className="mt-4 text-sm leading-6 text-muted-foreground">
-                    Clone the repository and run the installer, then add your
-                    user to the hardware-control group and reboot.
+                    Choose a package manager installation with automatic
+                    repository setup, or build from source.
                   </p>
+                  <InstallMethodTabs />
                 </div>
-                <CopyCommandBlock
-                  commands={[
-                    "git clone https://github.com/stanlysilas/acer-control-center.git",
-                    "cd acer-control-center",
-                    "sudo ./install.sh",
-                    'sudo usermod -aG acercontrol "$USER"',
-                  ]}
-                />
               </CardContent>
             </SpotlightCard>
           </div>
