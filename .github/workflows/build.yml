@@ -22,7 +22,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential gcc g++ make kmod linux-headers-generic \
-            meson ninja-build pkg-config libxkbcommon-dev libwayland-dev libx11-dev
+            meson ninja-build pkg-config libxkbcommon-dev libwayland-dev libx11-dev \
+            libpipewire-0.3-dev libclang-dev
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -69,7 +70,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential gcc g++ meson ninja-build pkg-config zstd \
-            libxkbcommon-dev libwayland-dev libx11-dev
+            libxkbcommon-dev libwayland-dev libx11-dev libpipewire-0.3-dev libclang-dev
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable

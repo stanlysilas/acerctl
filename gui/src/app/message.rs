@@ -92,6 +92,7 @@ pub(crate) enum Message {
     ApplyFanCurve,
     ResetFanCurve,
     SetAnimation(components::AnimationMode),
+    StartDisplaySync,
     BrightnessChanged(u8),
     RedChanged(u8),
     GreenChanged(u8),

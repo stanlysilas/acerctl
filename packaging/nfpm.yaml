@@ -83,6 +83,7 @@ overrides:
       - libx11-6
       - libxkbcommon0
       - libwayland-client0
+      - libpipewire-0.3-0t64 | libpipewire-0.3-0
       - libgl1
       - libegl1
       - libc6
@@ -96,6 +97,7 @@ overrides:
       - libX11.so.6()(64bit)
       - libxkbcommon.so.0()(64bit)
       - libwayland-client.so.0()(64bit)
+      - libpipewire-0.3.so.0()(64bit)
       - libGL.so.1()(64bit)
       - libEGL.so.1()(64bit)
   archlinux:
@@ -108,6 +110,7 @@ overrides:
       - libx11
       - libxkbcommon
       - wayland
+      - libpipewire
       - libglvnd
 rpm:
   arch: x86_64

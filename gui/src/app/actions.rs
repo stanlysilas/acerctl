@@ -2,7 +2,10 @@ use std::time::{Duration, Instant};
 
 use iced::{Color, Task};
 
-use crate::{about, components, instance, keyboard_idle, libacercontrol, telemetry};
+use crate::{
+    about, components, display_sync::DisplaySync, instance, keyboard_idle, libacercontrol,
+    telemetry,
+};
 
 use super::color::{format_hex_color, parse_hex_color, to_u8};
 use super::state::DashboardSample;
@@ -267,7 +270,22 @@ impl ControlCenter {
                 );
             }
             Message::Noop => {}
+            Message::StartDisplaySync => {
+                if self.display_sync.is_none() {
+                    match DisplaySync::start() {
+                        Ok(sync) => self.display_sync = Some(sync),
+                        Err(error) => self.notice(false, format!("Display sync failed: {error:#}")),
+                    }
+                }
+            }
             Message::SetAnimation(mode) => {
+                let was_syncing = self
+                    .display_sync
+                    .take()
+                    .is_some_and(|sync| sync.color().is_some());
+                if was_syncing && mode == components::AnimationMode::Off {
+                    return Task::none();
+                }
                 let result =
                     libacercontrol::dbus::AcerControlDBus::new().and_then(|bus| match mode {
                         components::AnimationMode::Off => bus.stop_animation().and_then(|_| {
@@ -293,7 +311,27 @@ impl ControlCenter {
             }
             Message::BrightnessChanged(value) => {
                 self.brightness = value;
-                self.apply_keyboard_settings();
+                if self
+                    .display_sync
+                    .as_ref()
+                    .is_some_and(|sync| sync.color().is_some())
+                {
+                    let result = libacercontrol::dbus::AcerControlDBus::new()
+                        .and_then(|bus| bus.set_keyboard_brightness(value));
+                    match result {
+                        Ok(()) => {
+                            if let Some(controller) = &self.idle_controller {
+                                controller.set_brightness(value);
+                            }
+                            self.reapply_display_color();
+                        }
+                        Err(error) => {
+                            self.notice(false, format!("Keyboard brightness failed: {error}"))
+                        }
+                    }
+                } else {
+                    self.apply_keyboard_settings();
+                }
             }
             Message::RedChanged(value) => {
                 self.color.r = value as f32 / 255.0;
@@ -505,6 +543,21 @@ impl ControlCenter {
                 self.apply_keyboard_settings();
             }
             Message::Tick => {
+                if let Some(sync) = &mut self.display_sync {
+                    let starting = sync.color().is_none();
+                    match sync.update_keyboard() {
+                        Ok(()) if starting && sync.color().is_some() => {
+                            self.rainbow_started = None;
+                            self.animation_mode = components::AnimationMode::Off;
+                            self.animation_mode_confirmed = true;
+                        }
+                        Ok(()) => {}
+                        Err(error) => {
+                            self.display_sync = None;
+                            self.notice(false, format!("Display sync stopped: {error}"));
+                        }
+                    }
+                }
                 if self.auto_update_pending {
                     self.auto_update_pending = false;
                     self.start_update_check();
@@ -574,6 +627,7 @@ impl ControlCenter {
                             {
                                 if bus.set_keyboard_brightness(value).is_ok() {
                                     self.brightness = value;
+                                    self.reapply_display_color();
                                     if let Some(controller) = &self.idle_controller {
                                         controller.set_brightness(value);
                                     }
@@ -614,6 +668,7 @@ impl ControlCenter {
                     });
                 }
                 if instance::take_window_quit_request() {
+                    self.display_sync = None;
                     return iced::window::oldest().then(|id| match id {
                         Some(id) => iced::window::close(id),
                         None => Task::none(),
@@ -621,6 +676,7 @@ impl ControlCenter {
                 }
             }
             Message::CloseRequested(id) => {
+                self.display_sync = None;
                 if self.minimize_to_tray && self.tray_ready {
                     log::info!(
                         "Window closed; background tray and inactivity service remain active."
@@ -652,7 +708,17 @@ impl ControlCenter {
         self.battery_status = Some(result);
     }
 
+    fn reapply_display_color(&mut self) {
+        if let Some(sync) = &mut self.display_sync
+            && let Err(error) = sync.reapply_color()
+        {
+            self.display_sync = None;
+            self.notice(false, format!("Display sync stopped: {error}"));
+        }
+    }
+
     fn apply_keyboard_settings(&mut self) {
+        self.display_sync = None;
         self.rainbow_started = None;
         self.animation_mode = components::AnimationMode::Off;
         self.animation_mode_confirmed = true;
