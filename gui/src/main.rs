@@ -1,6 +1,7 @@
 mod app;
 mod components;
 mod about;
+mod display_sync;
 mod instance;
 mod keyboard_idle;
 mod wayland_idle;

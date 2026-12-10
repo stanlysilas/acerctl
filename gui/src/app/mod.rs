@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use iced::{Color, Subscription};
 
+use crate::display_sync::DisplaySync;
 use crate::{about, components, instance, keyboard_idle, libacercontrol, system_controls, telemetry};
 
 use color::format_hex_color;
@@ -47,6 +48,7 @@ pub(crate) struct ControlCenter {
     animation_mode: components::AnimationMode,
     animation_mode_confirmed: bool,
     rainbow_started: Option<Instant>,
+    display_sync: Option<DisplaySync>,
     idle_timeout_seconds: u32,
     minimize_to_tray: bool,
     tray_ready: bool,
@@ -158,6 +160,7 @@ impl ControlCenter {
             notice_dismissing: false, notice_animation: 0.0,
             fan_mode, fan_mode_confirmed, fan_curve, fan_curve_active,
             animation_mode, animation_mode_confirmed, rainbow_started: None,
+            display_sync: None,
             idle_timeout_seconds, minimize_to_tray, tray_ready: background_ready,
             idle_controller: (!background_ready && idle_timeout_seconds > 0).then(|| keyboard_idle::KeyboardIdleController::new(idle_timeout_seconds, brightness)),
             last_brightness_sync: Instant::now(), last_fan_curve_sync: Instant::now(), about_info: about::AboutInfo::collect(), update_sender, update_receiver,
