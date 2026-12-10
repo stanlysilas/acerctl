@@ -12,7 +12,7 @@ community links.
 - Read-only Performance profile status where supported
 - System Controls for camera, touchpad, and airplane mode
 - Optional restore-at-login for system controls
-- Keyboard RGB control
+- Keyboard RGB control with display color sync
 - Live keyboard preview
 - Maintainers page with locally cached GitHub avatars
 - System D-Bus daemon
@@ -178,6 +178,18 @@ not expose a D-Bus idle counter. Diagnostics are written to
 when `XDG_STATE_HOME` is unset. Set `RUST_LOG=acerctl=debug` when launching the
 application to include detailed fallback diagnostics. The log rotates to
 `acerctl.log.1` on the next launch after the active log exceeds 1 MiB.
+
+## Display Sync
+
+In **Keyboard RGB**, choose **Display sync** under **Keyboard effects** to match
+the whole keyboard to the sampled average color of a display. X11 uses the
+primary monitor. Wayland uses PipeWire and a desktop portal with ScreenCast
+support. Choose the display when your desktop asks what to share.
+
+Screen pixels are processed locally in memory. The hardware daemon receives only
+RGB values, and the saved manual color is preserved. Choose **Off** to return to
+the manual color. Changing the manual color, selecting another effect, or closing
+the AcerCtl window also stops display sync.
 
 ## Installation Count and Privacy
 

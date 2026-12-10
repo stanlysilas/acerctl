@@ -1,5 +1,5 @@
 use iced::widget::{canvas, column, container, row, rule, text};
-use iced::{Alignment, Background, Border, Element, Fill, Length, Theme};
+use iced::{Alignment, Background, Border, Color, Element, Fill, Length, Theme};
 
 use iced_font_awesome::fa_icon_solid;
 
@@ -128,13 +128,19 @@ impl ControlCenter {
             panel(column![chart_header, chart, rule::horizontal(1), chart_footer].spacing(12))
                 .height(Length::Fixed(350.0));
 
-        let (red, green, blue) = (
-            to_u8(self.color.r),
-            to_u8(self.color.g),
-            to_u8(self.color.b),
-        );
+        let display_color = self.display_sync.as_ref().and_then(|sync| sync.color());
+        let (red, green, blue) = display_color.unwrap_or_else(|| {
+            (
+                to_u8(self.color.r),
+                to_u8(self.color.g),
+                to_u8(self.color.b),
+            )
+        });
+        let preview_color = display_color.map_or(self.color, |(r, g, b)| Color::from_rgb8(r, g, b));
         let brightness_percent = (u16::from(self.brightness) * 100 / 255) as u8;
-        let effect = if !self.animation_mode_confirmed {
+        let effect = if display_color.is_some() {
+            "Display sync"
+        } else if !self.animation_mode_confirmed {
             "Unknown"
         } else {
             match self.animation_mode {
@@ -159,7 +165,7 @@ impl ControlCenter {
                 .width(20)
                 .height(20)
                 .style(move |_| container::Style {
-                    background: Some(Background::Color(self.color)),
+                    background: Some(Background::Color(preview_color)),
                     border: Border {
                         color: SOFT_WHITE,
                         width: 1.0,
@@ -201,7 +207,7 @@ impl ControlCenter {
             "Open full controller",
             Some(Message::Navigate(Page::Keyboard)),
         );
-        let keyboard_card = keyboard_card(self.color, self.brightness, self.rainbow_started);
+        let keyboard_card = keyboard_card(preview_color, self.brightness, self.rainbow_started);
         let rgb_panel = panel(
             column![
                 rgb_header,

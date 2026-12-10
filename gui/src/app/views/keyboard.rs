@@ -11,6 +11,9 @@ use super::super::{ControlCenter, Message, TimeoutChoice};
 
 impl ControlCenter {
     pub(super) fn keyboard_view(&self) -> Element<'_, Message> {
+        use components::AnimationMode::{Breathing, Off, Rainbow};
+
+        let display_color = self.display_sync.as_ref().and_then(|sync| sync.color());
         let timeout_options = vec![
             TimeoutChoice::Off,
             TimeoutChoice::Seconds(5),
@@ -87,23 +90,57 @@ impl ControlCenter {
                 .spacing(20)
                 .align_y(Alignment::Center),
                 text(format!(
-                    "Current color · RGB({}, {}, {}) · brightness {}",
+                    "Manual color · RGB({}, {}, {}) · brightness {}",
                     to_u8(self.color.r),
                     to_u8(self.color.g),
                     to_u8(self.color.b),
                     self.brightness
                 ))
                 .size(12)
-                .color(self.color),
+                .color(TEXT),
                 components::section_hint("Quick palette"),
                 palette_swatches(self.color),
             ]
             .spacing(12),
         );
-        let animation = panel(column![components::section_title("Keyboard animation"),
-            row![components::choice_button("Off",self.animation_mode == components::AnimationMode::Off,Message::SetAnimation(components::AnimationMode::Off)),components::choice_button("Breathing",self.animation_mode == components::AnimationMode::Breathing,Message::SetAnimation(components::AnimationMode::Breathing)),components::choice_button("Rainbow",self.animation_mode == components::AnimationMode::Rainbow,Message::SetAnimation(components::AnimationMode::Rainbow))].spacing(10),
-            // text(if self.animation_mode_confirmed { format!("Selected effect: {}", match self.animation_mode { components::AnimationMode::Off => "Off", components::AnimationMode::Breathing => "Breathing", components::AnimationMode::Rainbow => "Rainbow" }) } else { "Off is assumed at startup; the daemon could not report the saved animation setting.".to_owned() }).size(13).color(MUTED),
-        ].spacing(10));
+        let mut effects = column![
+            components::section_title("Keyboard effects"),
+            row![
+                components::choice_button(
+                    "Off",
+                    self.display_sync.is_none() && self.animation_mode == Off,
+                    Message::SetAnimation(Off)
+                ),
+                components::choice_button(
+                    "Breathing",
+                    self.display_sync.is_none() && self.animation_mode == Breathing,
+                    Message::SetAnimation(Breathing)
+                ),
+                components::choice_button(
+                    "Rainbow",
+                    self.display_sync.is_none() && self.animation_mode == Rainbow,
+                    Message::SetAnimation(Rainbow)
+                ),
+                components::choice_button(
+                    "Display sync",
+                    self.display_sync.is_some(),
+                    Message::StartDisplaySync
+                ),
+            ]
+            .spacing(10)
+            .wrap(),
+        ]
+        .spacing(10);
+        if let Some((r, g, b)) = display_color {
+            effects = effects.push(
+                text(format!("Display color #{r:02X}{g:02X}{b:02X}"))
+                    .size(12)
+                    .color(TEXT),
+            );
+        } else if self.display_sync.is_some() {
+            effects = effects.push(components::section_hint("Waiting for display capture…"));
+        }
+        let animation = panel(effects);
         let inactivity = panel(
             column![
                 components::section_title("Fade after inactivity"),
@@ -130,7 +167,11 @@ impl ControlCenter {
             .spacing(10),
         );
         column![
-            keyboard_card(self.color, self.brightness, self.rainbow_started),
+            keyboard_card(
+                display_color.map_or(self.color, |(r, g, b)| iced::Color::from_rgb8(r, g, b)),
+                self.brightness,
+                self.rainbow_started
+            ),
             color_controls,
             animation,
             inactivity

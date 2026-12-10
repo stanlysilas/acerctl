@@ -38,14 +38,14 @@ install_packages() {
         # database, let the user update separately, and do not request both
         # `rust` and `rustup`, which conflict. The Rust toolchain is selected
         # below by ensure_rust_toolchain once the build tools are present.
-        pacman -S --needed --noconfirm git gcc make dkms linux-headers mokutil openssl base-devel meson ninja curl ca-certificates pkgconf libx11 libxkbcommon wayland
+        pacman -S --needed --noconfirm git gcc make dkms linux-headers mokutil openssl base-devel meson ninja curl ca-certificates pkgconf libx11 libxkbcommon wayland libpipewire clang
     elif [[ -f /etc/debian_version ]]; then
         apt update
-        apt install -y git gcc g++ make dkms mokutil openssl curl ca-certificates build-essential linux-headers-"$KERNEL_VERSION" meson ninja-build cargo rustc pkg-config libx11-dev libxkbcommon-dev libwayland-dev
+        apt install -y git gcc g++ make dkms mokutil openssl curl ca-certificates build-essential linux-headers-"$KERNEL_VERSION" meson ninja-build cargo rustc pkg-config libx11-dev libxkbcommon-dev libwayland-dev libpipewire-0.3-dev libclang-dev
     elif [[ -f /etc/redhat-release ]]; then
-        dnf install -y git gcc gcc-c++ make dkms mokutil openssl curl ca-certificates kernel-devel kernel-headers meson ninja-build cargo rust pkgconf-pkg-config libX11-devel libxkbcommon-devel wayland-devel
+        dnf install -y git gcc gcc-c++ make dkms mokutil openssl curl ca-certificates kernel-devel kernel-headers meson ninja-build cargo rust pkgconf-pkg-config libX11-devel libxkbcommon-devel wayland-devel pipewire-devel clang-devel
     elif command -v zypper >/dev/null 2>&1; then
-        zypper install -y git gcc gcc-c++ make dkms mokutil openssl curl ca-certificates kernel-devel kernel-headers meson ninja cargo rust pkg-config libX11-devel libxkbcommon-devel wayland-devel
+        zypper install -y git gcc gcc-c++ make dkms mokutil openssl curl ca-certificates kernel-devel kernel-headers meson ninja cargo rust pkg-config libX11-devel libxkbcommon-devel wayland-devel pipewire-devel clang-devel
     else
         echo "Unsupported Linux distribution."
         exit 1
