@@ -20,6 +20,7 @@ use super::{ColorAverage, Rgb, SAMPLE_INTERVAL, Sample, publish, sample_position
 
 pub(super) fn capture(sample: &Sample, mut stopped: oneshot::Receiver<()>) -> Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_io()
         .enable_time()
         .build()?;
     runtime.block_on(async {
