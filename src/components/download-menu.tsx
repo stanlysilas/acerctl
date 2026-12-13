@@ -15,9 +15,9 @@ type GitHubRelease = {
 };
 
 const releaseApi =
-  "https://api.github.com/repos/stanlysilas/acer-control-center/releases/latest";
+  "https://api.github.com/repos/stanlysilas/acerctl/releases/latest";
 const releasesPage =
-  "https://github.com/stanlysilas/acer-control-center/releases/latest";
+  "https://github.com/stanlysilas/acerctl/releases/latest";
 
 const formats = [
   { id: "deb", label: "Debian / Ubuntu", suffix: ".deb" },

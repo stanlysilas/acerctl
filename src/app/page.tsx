@@ -6,7 +6,6 @@ import {
   FaStar,
   FaTerminal,
 } from "react-icons/fa";
-import { FaFan, FaKeyboard, FaLinux, FaTemperatureHalf } from "react-icons/fa6";
 import DownloadMenu from "@/components/download-menu";
 import HeroSlideshow from "@/components/hero-slideshow";
 import InstallationCount from "@/components/installation-count";
@@ -22,30 +21,86 @@ import InstallMethodTabs from "@/components/install-method-tabs";
 import CopyrightYear from "@/components/copyright-year";
 import ScrollProgress from "@/components/scroll-progress";
 
-const features = [
+const showcaseFeatures = [
   {
-    icon: FaTemperatureHalf,
-    title: "Thermals, in view",
+    image: "/images/dashboard.png",
+    alt: "AcerCtl dashboard with processor and graphics temperatures, fan readings, preset status, and live history.",
+    category: "Monitor",
+    title: "A quick read on your system",
     description:
-      "Follow CPU and GPU temperatures and fan speeds from one live dashboard.",
+      "Review Cpu and Gpu temperatures and fan speeds, recent history, active keyboard lighting, and the last applied preset. Values depend on the sensors Linux reports.",
   },
   {
-    icon: FaFan,
-    title: "Fan control",
+    image: "/images/cooling-fan-modes.png",
+    alt: "AcerCtl cooling page with AcerCtl, Automatic, Max, and Custom fan modes.",
+    category: "Cooling",
+    title: "Choose how cooling responds",
     description:
-      "Choose Auto or Max, or tune a custom two-point curve for each fan.",
+      "Select firmware Automatic or Max, AcerCtl's balanced software curve, or Custom. Actual fan response depends on the laptop and firmware.",
   },
   {
-    icon: FaKeyboard,
-    title: "Keyboard lighting",
+    image: "/images/cooling-custom-fan-curve.png",
+    alt: "AcerCtl custom Cpu and Gpu fan curves with editable temperature and fan-duty points.",
+    category: "Cooling",
+    title: "Tune each fan separately",
     description:
-      "Set a color, brightness, breathing effect, and an inactivity timeout.",
+      "Set two temperature and fan-duty points for the Cpu and Gpu fans. The daemon returns control to firmware Automatic if a required reading fails or the Cpu reaches 90°C.",
   },
   {
-    icon: FaLinux,
-    title: "Built for Linux",
+    image: "/images/keyboard-lighting.png",
+    alt: "AcerCtl keyboard lighting page with Rgb controls, breathing, rainbow, display sync, and inactivity options.",
+    category: "Keyboard lighting",
+    title: "Make the keyboard yours",
     description:
-      "A native Rust desktop app communicates with a system service and kernel driver.",
+      "Set color and brightness, choose Breathing or Rainbow, sync the keyboard to your display's average color, or fade it after inactivity. Display sampling stays local.",
+  },
+  {
+    image: "/images/presets.png",
+    alt: "AcerCtl presets page showing saved settings groups and ready-to-use presets.",
+    category: "Presets",
+    title: "Save a setup for later",
+    description:
+      "Keep named presets on your device with cooling, lighting, system controls, charge limits, and app settings. Unselected groups stay as they are.",
+  },
+  {
+    image: "/images/battery.png",
+    alt: "AcerCtl battery page showing battery telemetry and FlexiCharger controls.",
+    category: "Battery",
+    title: "Keep an eye on charging",
+    description:
+      "Review battery readings reported by Linux and set firmware-provided FlexiCharger thresholds where the laptop exposes them.",
+  },
+  {
+    image: "/images/system-controls.png",
+    alt: "AcerCtl system controls for camera, touchpad, and airplane mode.",
+    category: "System controls",
+    title: "Reach everyday switches",
+    description:
+      "Toggle camera, touchpad, and airplane mode when the laptop or desktop provides a supported control path. Optional restore-at-login is available.",
+  },
+  {
+    image: "/images/settings-system-status-updates.png",
+    alt: "AcerCtl settings with system status information and software update controls.",
+    category: "Settings",
+    title: "Check status and releases",
+    description:
+      "Review or copy a system report, check GitHub for a release, and read the notes that match your installed version.",
+  },
+  {
+    image: "/images/settings-notifications.png",
+    alt: "AcerCtl notification settings for background failures, temperature thresholds, and software releases.",
+    category: "Notifications",
+    title: "Choose what to hear about",
+    description:
+      "Opt in to background failure, temperature, and release alerts, then test each notification. Your desktop controls how alerts look and where they appear.",
+  },
+  {
+    image: "/images/maintainers.png",
+    alt: "AcerCtl maintainers page with contributor profiles and public links.",
+    category: "Project",
+    title: "Meet the maintainers",
+    description:
+      "Browse project contributor profiles and open their public GitHub pages.",
   },
 ];
 
@@ -53,7 +108,7 @@ const faqs = [
   {
     question: "Which Acer laptops have been tested?",
     answer:
-      "The Hardware section lists the verified Acer ALG AL15G-52 and AL15G-53. Other Acer gaming laptops, including Nitro and Predator models, are not confirmed just because they are Acer or Clevo-based; their hardware interfaces must be tested first.",
+      "The Acer Alg family, including the AL15G-52 and AL15G-53, is verified. Other Acer laptops remain unverified until their hardware and firmware are checked.",
   },
   {
     question: "Does it work on both Wayland and X11?",
@@ -62,19 +117,19 @@ const faqs = [
   },
   {
     question:
-      "Does AcerCtl depend on GDM, SDDM, or a particular desktop environment?",
+      "Does AcerCtl depend on Gdm, Sddm, or a particular desktop environment?",
     answer:
-      "No particular login manager is required. GDM and SDDM start your desktop session; AcerCtl runs inside that session. It does not run in the login screen. The keyboard driver can provide a default light during early boot on supported initramfs setups, including while entering a disk-encryption password.",
+      "No particular login manager is required. Gdm and Sddm start your desktop session; AcerCtl runs inside that session. It does not run in the login screen. The keyboard driver can provide a default light during early boot on supported initramfs setups, including while entering a disk-encryption password.",
   },
   {
     question: "Which Linux distributions and package formats are available?",
     answer:
-      "Prebuilt releases are provided as DEB, RPM, and Arch packages. The source installer supports Debian/Ubuntu, Fedora/RHEL, Arch, and openSUSE package managers. Other distributions may need a compatible package manager and dependencies or a community-specific installation method.",
+      "Prebuilt releases are provided as Deb, Rpm, and Arch packages. The source installer supports Debian/Ubuntu, Fedora/Rhel, Arch, and openSUSE package managers. Other distributions may need a compatible package manager and dependencies or a community-specific installation method.",
   },
   {
-    question: "Does the interface require GTK or Libadwaita?",
+    question: "Does the interface require Gtk or Libadwaita?",
     answer:
-      "No. The interface is built in Rust with Iced, rather than GTK or Libadwaita. The system still needs the Linux graphics and input libraries used by its X11 or Wayland session; packages install the declared application dependencies.",
+      "No. The interface is built in Rust with Iced, rather than Gtk or Libadwaita. The system still needs the Linux graphics and input libraries used by its X11 or Wayland session; packages install the declared application dependencies.",
   },
   {
     question: "Why do I need to add my user to the acercontrol group?",
@@ -85,7 +140,7 @@ const faqs = [
     question:
       "What happens if my laptop gets too hot while using a custom fan curve?",
     answer:
-      "The daemon checks temperatures every two seconds. It returns fan control to firmware Auto mode if the CPU reaches 90°C, a required temperature reading fails, or the system shuts down. Custom curves are only available on hardware that AcerCtl supports.",
+      "The daemon checks temperatures every two seconds. It returns fan control to firmware Auto mode if the Cpu reaches 90°C, a required temperature reading fails, or the system shuts down. Custom curves are only available on hardware that AcerCtl supports.",
   },
   {
     question: "Are fan curves and keyboard settings saved after reboot?",
@@ -95,12 +150,22 @@ const faqs = [
   {
     question: "Do I need Secure Boot setup or kernel headers?",
     answer:
-      "The keyboard driver is built through DKMS, so matching kernel headers are needed. With Secure Boot enabled, its signing key must be enrolled once through the MOK Manager so Linux can load the signed module. Install hooks explain or queue enrollment when applicable; AcerCtl does not change Secure Boot settings or reboot automatically.",
+      "The keyboard driver is built through Dkms, so matching kernel headers are needed. With Secure Boot enabled, its signing key must be enrolled once through the Mok Manager so Linux can load the signed module. Install hooks explain or queue enrollment when applicable; AcerCtl does not change Secure Boot settings or reboot automatically.",
   },
   {
     question: "Does AcerCtl automatically install updates?",
     answer:
-      "No. You can ask AcerCtl to check for the latest GitHub release in Settings. It opens the release information; you choose and install the package for your distribution.",
+      "AcerCtl does not install updates by itself. Settings can check GitHub Releases and show notes for your installed version. If you installed from the signed package repository, AcerCtl packages are included when you run your normal system package upgrade; downloads from GitHub Releases are installed manually.",
+  },
+  {
+    question: "Can I save a setup as a preset?",
+    answer:
+      "Yes. Presets are stored locally and can include cooling, keyboard lighting, system controls, charging limits, and app settings. You choose which groups to save or apply; unchecked groups are left unchanged.",
+  },
+  {
+    question: "Does Display sync upload screen content?",
+    answer:
+      "No. Display sync samples pixels locally in memory. The hardware daemon receives only the resulting Rgb values, and AcerCtl keeps your saved manual color.",
   },
   {
     question:
@@ -111,12 +176,12 @@ const faqs = [
   {
     question: "Is any personal data collected by the installation counter?",
     answer:
-      "The counter receives a SHA-256 hash of a random installation ID, not your laptop model, hardware readings, settings, or activity history. The ID is stored locally and shown in Settings. If registration cannot reach the server, AcerCtl retries later. The count represents registered installations, not verified people; removing local app data can create a new ID. Standard network connection metadata may be processed to serve the request.",
+      "The counter receives a Sha-256 hash of a random installation identifier, not your laptop model, hardware readings, settings, or activity history. This identifier is stored locally and shown in Settings. If registration cannot reach the server, AcerCtl retries later. The count represents registered installations, not verified people; removing local app data can create a new identifier. Standard network connection metadata may be processed to serve the request.",
   },
   {
     question: "My Acer model isn't listed yet—how can I request support?",
     answer:
-      "Open an issue on GitHub or drop into the Discord server with your laptop model name and kernel/EC details so support can be tested and added.",
+      "Open an issue on GitHub or drop into the Discord server with your laptop model name and kernel or embedded-controller details so support can be tested and added.",
   },
 ];
 
@@ -128,7 +193,7 @@ type LatestRelease = {
 async function getLatestRelease(): Promise<LatestRelease | null> {
   try {
     const response = await fetch(
-      "https://api.github.com/repos/stanlysilas/acer-control-center/releases/latest",
+      "https://api.github.com/repos/stanlysilas/acerctl/releases/latest",
       {
         headers: { Accept: "application/vnd.github+json" },
         next: { revalidate: 3600 },
@@ -187,6 +252,12 @@ export default async function Home() {
               </a>
               <a
                 className="transition-colors hover:text-foreground"
+                href="#themes"
+              >
+                Theme demo
+              </a>
+              <a
+                className="transition-colors hover:text-foreground"
                 href="#preview"
               >
                 App preview
@@ -213,11 +284,11 @@ export default async function Home() {
                 className="transition-colors hover:text-foreground"
                 href="#faq"
               >
-                FAQ
+                Faq
               </a>
             </nav>
             <a
-              href="https://github.com/stanlysilas/acer-control-center"
+              href="https://github.com/stanlysilas/acerctl"
               target="_blank"
               rel="noreferrer"
               className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -259,8 +330,9 @@ export default async function Home() {
               </span>
             </h1>
             <p className="mx-auto mt-7 max-w-2xl text-lg leading-8 text-muted-foreground sm:text-xl">
-              AcerCtl brings keyboard lighting, fan curves, and live hardware
-              status to a native Linux desktop app.
+              AcerCtl brings live hardware readings, cooling control, keyboard
+              lighting, presets, and battery settings to a native Linux desktop
+              app.
             </p>
             <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
               <DownloadMenu />
@@ -273,7 +345,7 @@ export default async function Home() {
                 <FaDiscord aria-hidden="true" /> Join Discord
               </a>
               <a
-                href="https://github.com/stanlysilas/acer-control-center"
+                href="https://github.com/stanlysilas/acerctl"
                 target="_blank"
                 rel="noreferrer"
                 className={buttonVariants({ variant: "outline", size: "lg" })}
@@ -310,14 +382,15 @@ export default async function Home() {
                 Clear controls for the hardware that matters.
               </h2>
               <p className="mt-5 text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
-                Check temperatures and fan speeds in the dashboard, adjust
-                cooling behavior, and personalize keyboard lighting from one
-                native Linux app.
+                Follow temperatures and fan speeds, choose a cooling mode,
+                personalize keyboard lighting, and save everyday settings in
+                one native Linux app.
               </p>
               <ul className="mt-7 space-y-3 text-sm leading-6 text-muted-foreground sm:text-base">
-                <li>Live CPU and GPU status</li>
-                <li>Auto, Max, and custom fan curves</li>
-                <li>Keyboard color, effects, and inactivity timeout</li>
+                <li>Live Cpu and Gpu status</li>
+                <li>Firmware Automatic and Max, AcerCtl, and custom curves</li>
+                <li>Keyboard effects, display sync, and inactivity behavior</li>
+                <li>Local presets and firmware-reported charge limits</li>
               </ul>
             </div>
             <HeroSlideshow />
@@ -344,33 +417,91 @@ export default async function Home() {
 
         <section
           id="features"
+          aria-labelledby="features-heading"
           className="scroll-mt-20 mx-auto w-full max-w-7xl px-5 py-20 sm:px-8 lg:px-12 lg:py-24"
         >
           <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-              The controls you need, in one place.
+            <h2
+              id="features-heading"
+              className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl"
+            >
+              A control center that keeps growing.
             </h2>
             <p className="mt-4 text-base leading-7 text-muted-foreground">
-              A focused control center for the parts of your laptop you want to
-              tune.
+              Explore the current app. Hardware and desktop controls report
+              when they are unavailable on a particular setup.
             </p>
           </div>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {features.map(({ icon: Icon, title, description }) => (
-              <SpotlightCard key={title}>
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {showcaseFeatures.map((feature) => (
+              <SpotlightCard key={feature.title} className="h-full">
+                <figure className="relative aspect-[4/3] overflow-hidden border-b border-border/70 bg-[#10142d]">
+                  <Image
+                    src={feature.image}
+                    alt={feature.alt}
+                    fill
+                    sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
+                    className="object-contain"
+                  />
+                </figure>
                 <CardContent className="h-full p-5 pt-5">
-                  <div className="mb-5 flex size-10 items-center justify-center rounded-md bg-primary/10 text-primary">
-                    <Icon aria-hidden="true" className="size-5" />
-                  </div>
-                  <h3 className="text-base font-semibold text-foreground">
-                    {title}
+                  <p className="font-mono text-[0.65rem] font-medium tracking-[0.16em] text-primary/80">
+                    {feature.category}
+                  </p>
+                  <h3 className="mt-2 text-base font-semibold text-foreground">
+                    {feature.title}
                   </h3>
                   <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                    {description}
+                    {feature.description}
                   </p>
                 </CardContent>
               </SpotlightCard>
             ))}
+          </div>
+        </section>
+
+        <section
+          id="themes"
+          aria-labelledby="themes-heading"
+          className="scroll-mt-20 border-y bg-card/50 backdrop-blur-sm"
+        >
+          <div className="mx-auto grid w-full max-w-7xl items-center gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[0.7fr_1.3fr] lg:gap-16 lg:px-12 lg:py-24">
+            <div className="max-w-xl">
+              <Badge variant="secondary">Appearance preview</Badge>
+              <h2
+                id="themes-heading"
+                className="mt-4 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl"
+              >
+                Put your own color on it.
+              </h2>
+              <p className="mt-4 text-base leading-7 text-muted-foreground">
+                Choose Dark, Light, or System appearance, then set the accent
+                to Default, Blue, or Vice City. The short walkthrough shows the
+                Appearance settings in action.
+              </p>
+            </div>
+            <figure className="overflow-hidden rounded-xl border border-border/80 bg-black shadow-2xl shadow-black/20">
+              <video
+                aria-label="AcerCtl Appearance settings theme showcase"
+                className="aspect-video w-full"
+                controls
+                height={1080}
+                playsInline
+                poster="/images/settings-appearance-preview.gif"
+                preload="none"
+                width={1920}
+              >
+                <source
+                  src="/images/settings-appearance.mp4"
+                  type="video/mp4"
+                />
+                Your browser does not support embedded video.{" "}
+                <a href="/images/settings-appearance.mp4">Open the theme video</a>.
+              </video>
+              <figcaption className="border-t border-border/70 px-4 py-3 text-xs text-muted-foreground">
+                AcerCtl appearance settings · Default, Blue, and Vice City
+              </figcaption>
+            </figure>
           </div>
         </section>
 
@@ -384,45 +515,64 @@ export default async function Home() {
                 Made for your machine.
               </h2>
               <p className="mt-4 max-w-md text-base leading-7 text-muted-foreground">
-                Hardware support is model-specific. Here are the laptops
-                currently verified with AcerCtl.
-              </p>
-              <p className="mt-6 max-w-md border-l-2 border-border pl-3.5 text-sm leading-6 text-muted-foreground">
-                {supportedModels.coverageNote}
+                Support level describes feature coverage; verification shows
+                which lineups and models have been checked on hardware.
               </p>
             </div>
 
             <div className="grid w-full auto-rows-fr gap-4 sm:grid-cols-2">
-              {supportedModels.models.map((model) => (
+              {supportedModels.series.map((series) => (
                 <SpotlightCard
-                  key={`${model.series}-${model.model}`}
+                  key={series.name}
                   className="h-full text-left"
                 >
                   <CardContent className="flex h-full flex-col justify-between p-5 pt-5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="font-mono text-xs tracking-wider text-muted-foreground">
-                          {model.series}
-                        </p>
                         <h3 className="mt-1.5 text-base font-semibold tracking-tight text-foreground sm:text-lg">
-                          {model.model}
+                          {series.name}
                         </h3>
                       </div>
-                      <Badge variant="secondary" className="shrink-0">
-                        {model.status}
-                      </Badge>
+                      <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                        <Badge
+                          variant="secondary"
+                          aria-label={`Support status: ${series.supportLevel}`}
+                        >
+                          {series.supportLevel} support
+                        </Badge>
+                        <Badge
+                          variant="outline"
+                          aria-label={`Series verification status: ${series.verificationStatus}`}
+                        >
+                          {series.verificationStatus}
+                        </Badge>
+                      </div>
                     </div>
 
-                    <div className="mt-5 flex flex-wrap gap-1.5 border-t border-border/60 pt-4">
-                      {model.features.map((feature) => (
-                        <Badge
-                          key={feature}
-                          variant="outline"
-                          className="font-normal text-muted-foreground"
-                        >
-                          {feature}
-                        </Badge>
-                      ))}
+                    <div className="mt-5 border-t border-border/60 pt-4">
+                      <p className="font-mono text-[0.65rem] tracking-[0.16em] text-muted-foreground">
+                        Models
+                      </p>
+                      <ol className="mt-3 list-decimal space-y-3 pl-5 marker:text-muted-foreground">
+                        {series.models.map((model) => (
+                          <li key={model.name} className="pl-1">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium text-foreground">
+                                  {model.name}
+                                </p>
+                              </div>
+                              <Badge
+                                variant="outline"
+                                className="shrink-0 font-normal text-muted-foreground"
+                                aria-label={`${model.name} verification status: ${model.verificationStatus}`}
+                              >
+                                {model.verificationStatus}
+                              </Badge>
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
                     </div>
                   </CardContent>
                 </SpotlightCard>
@@ -443,9 +593,9 @@ export default async function Home() {
               Install the recommended package or build AcerCtl from source.
             </p>
           </div>
-          <div className="mt-10 grid auto-rows-fr gap-4 lg:grid-cols-2">
-            <SpotlightCard className="h-full overflow-visible">
-              <CardContent className="flex h-full flex-col justify-between p-6 pt-6">
+          <div className="mt-10 grid items-start gap-4 lg:grid-cols-2">
+            <SpotlightCard className="overflow-visible">
+              <CardContent className="p-6 pt-6">
                 <div>
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -488,7 +638,7 @@ export default async function Home() {
                 <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border/60 pt-5">
                   <DownloadMenu label="Choose a package" />
                   <a
-                    href="https://github.com/stanlysilas/acer-control-center/releases/latest"
+                    href="https://github.com/stanlysilas/acerctl/releases/latest"
                     target="_blank"
                     rel="noreferrer"
                     className={buttonVariants({
@@ -502,8 +652,8 @@ export default async function Home() {
               </CardContent>
             </SpotlightCard>
 
-            <SpotlightCard className="h-full">
-              <CardContent className="flex h-full flex-col justify-between p-6 pt-6">
+            <SpotlightCard>
+              <CardContent className="p-6 pt-6">
                 <div>
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
@@ -511,7 +661,7 @@ export default async function Home() {
                         <FaTerminal aria-hidden="true" className="size-4" />
                       </div>
                       <h3 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
-                      Install AcerCtl
+                        Install AcerCtl
                       </h3>
                     </div>
                     <Badge
@@ -547,8 +697,8 @@ export default async function Home() {
                     Built with testers and contributors.
                   </h2>
                   <p className="mt-4 text-base leading-7 text-muted-foreground">
-                    AcerCtl improves through real hardware testing, EC/WMI
-                    dumps, bug reports, and pull requests from Linux users on
+                    AcerCtl improves through real hardware testing, embedded
+                    controller reports, bug reports, and pull requests from Linux users on
                     Acer laptops. Thank you to everyone who has tested builds,
                     reported model quirks, and helped expand device support.
                   </p>
@@ -564,7 +714,7 @@ export default async function Home() {
                     <FaDiscord aria-hidden="true" /> Join Discord
                   </a>
                   <a
-                    href="https://github.com/stanlysilas/acer-control-center/graphs/contributors"
+                    href="https://github.com/stanlysilas/acerctl/graphs/contributors"
                     target="_blank"
                     rel="noreferrer"
                     className={buttonVariants({
@@ -614,11 +764,12 @@ export default async function Home() {
                 </a>
                 <p className="mt-4 text-sm leading-6 text-muted-foreground">
                   An open-source native Linux control center for Acer laptops.
-                  Live thermals, custom fan curves, and keyboard lighting.
+                  Live readings, cooling, keyboard lighting, local presets, and
+                  battery controls. Hardware availability varies by model.
                 </p>
                 <div className="mt-5 flex items-center gap-2.5">
                   <a
-                    href="https://github.com/stanlysilas/acer-control-center"
+                    href="https://github.com/stanlysilas/acerctl"
                     target="_blank"
                     rel="noreferrer"
                     aria-label="AcerCtl on GitHub"
@@ -639,7 +790,7 @@ export default async function Home() {
               </div>
 
               <div>
-                <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <h3 className="font-mono text-xs font-semibold tracking-wider text-muted-foreground">
                   Product
                 </h3>
                 <ul className="mt-4 space-y-3 text-sm text-muted-foreground">
@@ -669,6 +820,14 @@ export default async function Home() {
                   </li>
                   <li>
                     <a
+                      href="#themes"
+                      className="transition-colors hover:text-foreground"
+                    >
+                      Theme demo
+                    </a>
+                  </li>
+                  <li>
+                    <a
                       href="#install"
                       className="transition-colors hover:text-foreground"
                     >
@@ -679,13 +838,13 @@ export default async function Home() {
               </div>
 
               <div>
-                <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <h3 className="font-mono text-xs font-semibold tracking-wider text-muted-foreground">
                   Resources
                 </h3>
                 <ul className="mt-4 space-y-3 text-sm text-muted-foreground">
                   <li>
                     <a
-                      href="https://github.com/stanlysilas/acer-control-center"
+                      href="https://github.com/stanlysilas/acerctl"
                       target="_blank"
                       rel="noreferrer"
                       className="transition-colors hover:text-foreground"
@@ -695,7 +854,7 @@ export default async function Home() {
                   </li>
                   <li>
                     <a
-                      href="https://github.com/stanlysilas/acer-control-center/issues"
+                      href="https://github.com/stanlysilas/acerctl/issues"
                       target="_blank"
                       rel="noreferrer"
                       className="transition-colors hover:text-foreground"
@@ -718,14 +877,14 @@ export default async function Home() {
                       href="#faq"
                       className="transition-colors hover:text-foreground"
                     >
-                      FAQ
+                      Faq
                     </a>
                   </li>
                 </ul>
               </div>
 
               <div>
-                <h3 className="font-mono text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <h3 className="font-mono text-xs font-semibold tracking-wider text-muted-foreground">
                   Project
                 </h3>
                 <ul className="mt-4 space-y-3 text-sm text-muted-foreground">
@@ -739,7 +898,7 @@ export default async function Home() {
                   </li>
                   <li>
                     <a
-                      href="https://github.com/stanlysilas/acer-control-center/releases"
+                      href="https://github.com/stanlysilas/acerctl/releases"
                       target="_blank"
                       rel="noreferrer"
                       className="transition-colors hover:text-foreground"
@@ -749,7 +908,7 @@ export default async function Home() {
                   </li>
                   <li>
                     <a
-                      href="https://github.com/stanlysilas/acer-control-center/blob/master/LICENSE"
+                      href="https://github.com/stanlysilas/acerctl/blob/master/LICENSE"
                       target="_blank"
                       rel="noreferrer"
                       className="transition-colors hover:text-foreground"

@@ -9,7 +9,7 @@ const countUrl = "https://acerctl-install-counter.acerctl.workers.dev/v1/count";
 const downloadsUrl =
   "https://acerctl-install-counter.acerctl.workers.dev/v1/downloads";
 const repositoryUrl =
-  "https://api.github.com/repos/stanlysilas/acer-control-center";
+  "https://api.github.com/repos/stanlysilas/acerctl";
 
 export default function InstallationCount() {
   const [count, setCount] = useState<number | null>(null);

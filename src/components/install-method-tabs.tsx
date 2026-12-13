@@ -19,7 +19,7 @@ const distros = {
     update: "sudo apt upgrade",
   },
   fedora: {
-    label: "Fedora / RHEL",
+    label: "Fedora / Rhel",
     commands: [
       `sudo rpm --import ${repositoryUrl}/RPM-GPG-KEY-acerctl`,
       `sudo curl -fsSL -o /etc/yum.repos.d/acerctl.repo ${repositoryUrl}/acerctl.repo`,
@@ -105,7 +105,7 @@ export default function InstallMethodTabs() {
       ) : (
         <div role="tabpanel">
           <p className="mt-4 text-xs leading-5 text-muted-foreground">
-            The source installer detects APT, DNF, pacman, or zypper and installs
+            The source installer detects Apt, Dnf, pacman, or zypper and installs
             the build dependencies.
           </p>
           <CopyCommandBlock

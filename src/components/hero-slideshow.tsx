@@ -13,19 +13,19 @@ const slides = [
     label: "Hardware dashboard",
   },
   {
-    src: "/images/cooling.png",
-    alt: "AcerCtl cooling screen with custom fan curve controls",
-    label: "Custom fan curves",
+    src: "/images/cooling-fan-modes.png",
+    alt: "AcerCtl cooling page showing AcerCtl, Automatic, Max, and Custom fan modes",
+    label: "Cooling modes",
   },
   {
-    src: "/images/keyboard-rgb.png",
-    alt: "AcerCtl keyboard RGB controls and keyboard preview",
-    label: "Keyboard RGB",
+    src: "/images/keyboard-lighting.png",
+    alt: "AcerCtl keyboard lighting controls with color, effects, display sync, and inactivity behavior",
+    label: "Keyboard lighting",
   },
   {
-    src: "/images/settings.png",
-    alt: "AcerCtl settings and hardware status screen",
-    label: "System status",
+    src: "/images/presets.png",
+    alt: "AcerCtl local presets with saved settings groups and ready-to-use setups",
+    label: "Local presets",
   },
 ];
 
@@ -49,7 +49,7 @@ export default function HeroSlideshow() {
 
   return (
     <div className="mx-auto w-full max-w-150">
-      <Card className="relative aspect-16/12 overflow-hidden border-border/80 bg-card/60 p-0">
+      <Card className="relative aspect-16/12 overflow-hidden border-border/80 bg-[#10142d] p-0">
         {slides.map((slide, index) => (
           <Image
             key={slide.src}
@@ -58,7 +58,7 @@ export default function HeroSlideshow() {
             fill
             priority={index === 0}
             sizes="(max-width: 768px) 100vw, 600px"
-            className={`object-cover object-center transition-opacity duration-700 motion-reduce:transition-none ${
+            className={`object-contain object-center transition-opacity duration-700 motion-reduce:transition-none ${
               index === active ? "opacity-100" : "pointer-events-none opacity-0"
             }`}
             aria-hidden={index !== active}
