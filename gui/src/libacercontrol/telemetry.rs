@@ -16,7 +16,7 @@ pub fn cpu_fan_rpm() -> Result<i32, String> {
     };
 
     if ret < 0 {
-        return Err("Failed to read CPU fan RPM".into());
+        return Err("Failed to read processor fan speed".into());
     }
 
     Ok(rpm)
@@ -35,7 +35,7 @@ pub fn gpu_fan_rpm() -> Result<i32, String> {
     };
 
     if ret < 0 {
-        return Err("Failed to read GPU fan RPM".into());
+        return Err("Failed to read graphics processor fan speed".into());
     }
 
     Ok(rpm)
@@ -73,7 +73,7 @@ pub fn cpu_temperature() -> Result<i32, String> {
     };
 
     if ret < 0 {
-        return Err("Failed to read CPU temperature".into());
+        return Err("Failed to read processor temperature".into());
     }
 
     Ok(temperature)
@@ -92,7 +92,7 @@ pub fn gpu_temperature() -> Result<i32, String> {
     };
 
     if ret < 0 {
-        return Err("Failed to read GPU temperature".into());
+        return Err("Failed to read graphics processor temperature".into());
     }
 
     Ok(temperature)

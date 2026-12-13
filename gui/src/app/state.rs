@@ -1,7 +1,6 @@
 use iced::Color;
 use std::time::Instant;
 
-use crate::components::SILVER_GRAY;
 use crate::libacercontrol;
 
 #[derive(Debug, Clone, Copy)]
@@ -49,16 +48,16 @@ impl GpuVendor {
             Self::Nvidia => Color::from_rgb8(118, 185, 0),
             Self::Amd => Color::from_rgb8(237, 28, 36),
             Self::Intel => Color::from_rgb8(0, 166, 237),
-            Self::Unknown => SILVER_GRAY,
+            Self::Unknown => Color::from_rgb(0.5, 0.5, 0.5),
         }
     }
 
     pub(super) fn name(self) -> &'static str {
         match self {
-            Self::Nvidia => "NVIDIA",
-            Self::Amd => "AMD",
+            Self::Nvidia => "Nvidia",
+            Self::Amd => "Advanced Micro Devices",
             Self::Intel => "Intel",
-            Self::Unknown => "GPU",
+            Self::Unknown => "Graphics processor",
         }
     }
 }

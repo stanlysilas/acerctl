@@ -1,12 +1,8 @@
 use iced::widget::{button, row, text};
 use iced::{Alignment, Background, Border, Element, Theme};
 
-use crate::components::{DARK_CHARCOAL, PRIMARY_WHITE};
-
-use super::theme::{SIDEBAR_BG, TEXT};
 use super::Message;
-
-const SEGMENT_FILL: iced::Color = iced::Color::from_rgb(0.145, 0.145, 0.145);
+use super::theme;
 
 /// Two-option control that uses the same fill, border, and type size as the
 /// compact action buttons elsewhere in the app.
@@ -33,25 +29,34 @@ fn segment(
 ) -> Element<'static, Message> {
     button(text(label).size(12))
         .padding([7, 12])
-        .style(move |_: &Theme, status| segment_style(selected, left, status))
+        .style(move |theme, status| segment_style(theme, selected, left, status))
         .on_press(message)
         .into()
 }
 
-fn segment_style(selected: bool, left: bool, status: button::Status) -> button::Style {
+fn segment_style(
+    theme: &Theme,
+    selected: bool,
+    left: bool,
+    status: button::Status,
+) -> button::Style {
     let hovered = status == button::Status::Hovered;
     let active = selected || hovered;
     let radius = if left { 8.0 } else { 0.0 };
     let other = if left { 0.0 } else { 8.0 };
     button::Style {
-        text_color: if active { SIDEBAR_BG } else { TEXT },
-        background: Some(Background::Color(if active {
-            PRIMARY_WHITE
+        text_color: if active {
+            theme::accent_foreground(theme)
         } else {
-            SEGMENT_FILL
+            theme::text(theme)
+        },
+        background: Some(Background::Color(if active {
+            theme::accent(theme)
+        } else {
+            theme::surface(theme)
         })),
         border: Border {
-            color: DARK_CHARCOAL,
+            color: theme::border(theme),
             width: 1.0,
             radius: iced::border::Radius {
                 top_left: radius,

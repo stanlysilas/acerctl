@@ -4,6 +4,7 @@ mod dbus;
 mod ffi;
 mod hardware;
 mod hwmon;
+mod keyboard_remap;
 mod service;
 mod state;
 mod sysfs;

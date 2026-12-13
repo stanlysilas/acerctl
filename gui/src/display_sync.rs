@@ -19,6 +19,8 @@ pub struct DisplaySync {
     sample: Sample,
     _stop: oneshot::Sender<()>,
     output: Option<KeyboardOutput>,
+    raw_color: Option<Rgb>,
+    saturation_offset: i16,
 }
 
 struct KeyboardOutput {
@@ -55,20 +57,31 @@ impl DisplaySync {
             sample,
             _stop: stop,
             output: None,
+            raw_color: None,
+            saturation_offset: 0,
         })
     }
 
-    pub fn update_keyboard(&mut self) -> Result<(), String> {
+    pub fn update_keyboard(&mut self, saturation_offset: i16) -> Result<(), String> {
         let sample = self.sample.lock().unwrap().take();
         let sample = sample.transpose().map_err(|error| format!("{error:#}"))?;
+        if sample.is_some() {
+            self.raw_color = sample;
+        }
+        self.saturation_offset = saturation_offset.clamp(-100, 100);
+        let color = self
+            .raw_color
+            .map(|color| adjust_saturation(color, self.saturation_offset));
 
         if let Some(output) = &mut self.output {
-            let color = sample.unwrap_or(output.color);
             // Saving a brightness change can restore the static color, including from the tray.
-            if color != output.color || output.last_write.elapsed() >= REFRESH_INTERVAL {
+            if color.is_some_and(|color| color != output.color)
+                || output.last_write.elapsed() >= REFRESH_INTERVAL
+            {
+                let color = color.unwrap_or(output.color);
                 output.write_color(color)?;
             }
-        } else if let Some(color) = sample {
+        } else if let Some(color) = color {
             let bus = AcerControlDBus::new()?;
             bus.stop_animation()?;
             let (r, g, b) = color;
@@ -149,6 +162,53 @@ impl ColorAverage {
     }
 }
 
+fn adjust_saturation((red, green, blue): Rgb, offset: i16) -> Rgb {
+    if offset == 0 {
+        return (red, green, blue);
+    }
+
+    let red = f32::from(red) / 255.0;
+    let green = f32::from(green) / 255.0;
+    let blue = f32::from(blue) / 255.0;
+    let maximum = red.max(green).max(blue);
+    let minimum = red.min(green).min(blue);
+    let chroma = maximum - minimum;
+    if chroma == 0.0 || maximum == 0.0 {
+        return (
+            (red * 255.0).round() as u8,
+            (green * 255.0).round() as u8,
+            (blue * 255.0).round() as u8,
+        );
+    }
+
+    let hue = if maximum == red {
+        60.0 * ((green - blue) / chroma).rem_euclid(6.0)
+    } else if maximum == green {
+        60.0 * ((blue - red) / chroma + 2.0)
+    } else {
+        60.0 * ((red - green) / chroma + 4.0)
+    };
+    let saturation = ((maximum - minimum) / maximum + f32::from(offset.clamp(-100, 100)) / 100.0)
+        .clamp(0.0, 1.0);
+    let chroma = maximum * saturation;
+    let section = hue / 60.0;
+    let secondary = chroma * (1.0 - (section.rem_euclid(2.0) - 1.0).abs());
+    let (adjusted_red, adjusted_green, adjusted_blue) = match section as u8 {
+        0 => (chroma, secondary, 0.0),
+        1 => (secondary, chroma, 0.0),
+        2 => (0.0, chroma, secondary),
+        3 => (0.0, secondary, chroma),
+        4 => (secondary, 0.0, chroma),
+        _ => (chroma, 0.0, secondary),
+    };
+    let value_offset = maximum - chroma;
+    (
+        ((adjusted_red + value_offset) * 255.0).round() as u8,
+        ((adjusted_green + value_offset) * 255.0).round() as u8,
+        ((adjusted_blue + value_offset) * 255.0).round() as u8,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,7 +275,7 @@ mod tests {
             let deadline = Instant::now() + Duration::from_secs(3);
             while sync.color() != Some((r, g, b)) {
                 assert!(Instant::now() < deadline, "display sample timed out");
-                sync.update_keyboard().unwrap();
+                sync.update_keyboard(0).unwrap();
                 std::thread::sleep(Duration::from_millis(25));
             }
             assert_eq!(writes.lock().unwrap().last(), Some(&(r, g, b)));

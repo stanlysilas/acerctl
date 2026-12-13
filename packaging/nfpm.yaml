@@ -53,6 +53,14 @@ contents:
     dst: /usr/share/icons/hicolor/128x128/apps/acerctl.png
   - src: gui/resources/icons/acerctl.png
     dst: /usr/share/icons/hicolor/256x256/apps/acerctl.png
+  - src: gui/resources/icons/acerctl-christmas.png
+    dst: /usr/share/icons/hicolor/128x128/apps/acerctl-christmas.png
+  - src: gui/resources/icons/acerctl-christmas.png
+    dst: /usr/share/icons/hicolor/256x256/apps/acerctl-christmas.png
+  - src: gui/resources/icons/acerctl-vice-city.png
+    dst: /usr/share/icons/hicolor/128x128/apps/acerctl-vice-city.png
+  - src: gui/resources/icons/acerctl-vice-city.png
+    dst: /usr/share/icons/hicolor/256x256/apps/acerctl-vice-city.png
   - src: LICENSE
     dst: /usr/share/licenses/acerctl/LICENSE
   - src: README.md

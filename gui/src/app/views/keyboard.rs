@@ -1,11 +1,11 @@
-use iced::widget::{column, container, pick_list, row, slider, text, text_input};
+use iced::widget::{checkbox, column, container, pick_list, row, slider, text, text_input};
 use iced::{Alignment, Background, Border, Element, Fill, Length};
 
-use crate::components::{self, SOFT_WHITE};
+use crate::components;
 
 use super::super::color::to_u8;
 use super::super::keyboard::keyboard_card;
-use super::super::theme::{MUTED, TEXT};
+use super::super::theme;
 use super::super::widgets::{color_slider, palette_swatches, panel, primary_slider_style};
 use super::super::{ControlCenter, Message, TimeoutChoice};
 
@@ -13,7 +13,9 @@ impl ControlCenter {
     pub(super) fn keyboard_view(&self) -> Element<'_, Message> {
         use components::AnimationMode::{Breathing, Off, Rainbow};
 
-        let display_color = self.display_sync.as_ref().and_then(|sync| sync.color());
+        let display_color = self.display_sync_color;
+        let display_sync_active = self.effect_mode == crate::keyboard_effect::Mode::DisplaySync;
+        let rainbow_active = self.effect_mode == crate::keyboard_effect::Mode::Rainbow;
         let timeout_options = vec![
             TimeoutChoice::Off,
             TimeoutChoice::Seconds(5),
@@ -51,35 +53,41 @@ impl ControlCenter {
                 ]
                 .spacing(12)
                 .align_y(Alignment::Center),
-                text("Keyboard color").size(13).color(TEXT),
+                text("Keyboard color").size(13).style(theme::text_style),
                 row![
                     column![
-                        color_slider("R", to_u8(self.color.r), Message::RedChanged),
-                        color_slider("G", to_u8(self.color.g), Message::GreenChanged),
-                        color_slider("B", to_u8(self.color.b), Message::BlueChanged)
+                        color_slider("Red", to_u8(self.color.r), Message::RedChanged),
+                        color_slider("Green", to_u8(self.color.g), Message::GreenChanged),
+                        color_slider("Blue", to_u8(self.color.b), Message::BlueChanged)
                     ]
                     .spacing(8)
                     .width(Length::FillPortion(3)),
                     column![
-                        text("Hex color").size(11).color(MUTED),
-                        text_input("#RRGGBB", &self.hex_color)
+                        text("Hex color").size(11).style(theme::muted_text_style),
+                        text_input("#rrggbb", &self.hex_color)
                             .on_input(Message::HexColorChanged)
                             .size(13)
                             .padding([7, 9])
+                            .style(components::rounded_text_input_style)
                             .width(Fill),
                         row![
-                            container(text(" ")).width(20).height(20).style(move |_| {
-                                container::Style {
-                                    background: Some(Background::Color(self.color)),
-                                    border: Border {
-                                        color: SOFT_WHITE,
-                                        width: 1.0,
-                                        radius: 5.into(),
-                                    },
-                                    ..Default::default()
-                                }
-                            }),
-                            text("Enter 6-digit hex").size(11).color(MUTED)
+                            container(text(" "))
+                                .width(20)
+                                .height(20)
+                                .style(move |theme| {
+                                    container::Style {
+                                        background: Some(Background::Color(self.color)),
+                                        border: Border {
+                                            color: theme::text(theme),
+                                            width: 1.0,
+                                            radius: 5.into(),
+                                        },
+                                        ..Default::default()
+                                    }
+                                }),
+                            text("Enter 6-digit hex")
+                                .size(11)
+                                .style(theme::muted_text_style)
                         ]
                         .spacing(8)
                         .align_y(Alignment::Center)
@@ -90,14 +98,14 @@ impl ControlCenter {
                 .spacing(20)
                 .align_y(Alignment::Center),
                 text(format!(
-                    "Manual color · RGB({}, {}, {}) · brightness {}",
+                    "Manual color · red {}, green {}, blue {} · brightness {}",
                     to_u8(self.color.r),
                     to_u8(self.color.g),
                     to_u8(self.color.b),
                     self.brightness
                 ))
                 .size(12)
-                .color(TEXT),
+                .style(theme::text_style),
                 components::section_hint("Quick palette"),
                 palette_swatches(self.color),
             ]
@@ -108,22 +116,25 @@ impl ControlCenter {
             row![
                 components::choice_button(
                     "Off",
-                    self.display_sync.is_none() && self.animation_mode == Off,
+                    self.effect_mode == crate::keyboard_effect::Mode::Off
+                        && self.animation_mode == Off,
                     Message::SetAnimation(Off)
                 ),
                 components::choice_button(
                     "Breathing",
-                    self.display_sync.is_none() && self.animation_mode == Breathing,
+                    self.effect_mode != crate::keyboard_effect::Mode::DisplaySync
+                        && self.animation_mode == Breathing,
                     Message::SetAnimation(Breathing)
                 ),
                 components::choice_button(
                     "Rainbow",
-                    self.display_sync.is_none() && self.animation_mode == Rainbow,
+                    self.effect_mode == crate::keyboard_effect::Mode::Rainbow
+                        && self.animation_mode == Rainbow,
                     Message::SetAnimation(Rainbow)
                 ),
                 components::choice_button(
                     "Display sync",
-                    self.display_sync.is_some(),
+                    display_sync_active,
                     Message::StartDisplaySync
                 ),
             ]
@@ -133,12 +144,81 @@ impl ControlCenter {
         .spacing(10);
         if let Some((r, g, b)) = display_color {
             effects = effects.push(
-                text(format!("Display color #{r:02X}{g:02X}{b:02X}"))
+                text(format!("Display color #{r:02x}{g:02x}{b:02x}"))
                     .size(12)
-                    .color(TEXT),
+                    .style(theme::text_style),
             );
-        } else if self.display_sync.is_some() {
+        } else if display_sync_active {
             effects = effects.push(components::section_hint("Waiting for display capture…"));
+        }
+        if display_sync_active {
+            effects = effects.push(
+                column![
+                    row![
+                        components::section_title("Display sync saturation"),
+                        iced::widget::Space::new().width(Fill),
+                        components::compact_action_icon_button(
+                            "rotate",
+                            "Reset",
+                            Some(Message::ResetDisplaySyncSaturation)
+                        )
+                    ]
+                    .width(Fill)
+                    .align_y(Alignment::Center),
+                    row![
+                        components::field_label("Offset"),
+                        slider(
+                            -100..=100,
+                            self.display_sync_saturation,
+                            Message::DisplaySyncSaturationChanged
+                        )
+                        .width(Fill)
+                        .style(primary_slider_style),
+                        text(format!("{:+}%", self.display_sync_saturation)).width(54)
+                    ]
+                    .spacing(12)
+                    .align_y(Alignment::Center),
+                    components::section_hint(
+                        "0% leaves the captured screen colors unchanged. Raise the offset to make them more vivid, or lower it to make them less vivid."
+                    ),
+                ]
+                .spacing(10),
+            );
+        }
+        if rainbow_active {
+            effects = effects.push(
+                column![
+                    row![
+                        components::section_title("Rainbow speed"),
+                        iced::widget::Space::new().width(Fill),
+                        components::compact_action_icon_button(
+                            "rotate",
+                            "Reset",
+                            Some(Message::ResetRainbowSpeedOffset)
+                        )
+                    ]
+                    .width(Fill)
+                    .align_y(Alignment::Center),
+                    row![
+                        components::field_label("Offset"),
+                        slider(
+                            crate::keyboard_effect::RAINBOW_SPEED_OFFSET_MIN
+                                ..=crate::keyboard_effect::RAINBOW_SPEED_OFFSET_MAX,
+                            self.rainbow_speed_offset,
+                            Message::RainbowSpeedOffsetChanged
+                        )
+                        .width(Fill)
+                        .style(primary_slider_style),
+                        text(format!("{:+}%", self.rainbow_speed_offset)).width(54)
+                    ]
+                    .spacing(12)
+                    .align_y(Alignment::Center),
+                    components::section_hint(
+                        "0% uses the default cycle speed. Negative values slow it to half speed; positive values can double it."
+                    ),
+                ]
+                .spacing(10),
+            );
         }
         let animation = panel(effects);
         let inactivity = panel(
@@ -152,6 +232,7 @@ impl ControlCenter {
                         Message::TimeoutChanged
                     )
                     .padding([7, 12])
+                    .menu_window_padding(8)
                     .text_size(12)
                     .width(Length::Fixed(120.0))
                     .style(components::compact_pick_list_style)
@@ -159,25 +240,29 @@ impl ControlCenter {
                 ]
                 .spacing(12)
                 .align_y(Alignment::Center),
-                text("The keyboard fades out after inactivity and fades back in when you return.")
+                checkbox(self.keep_off_after_timeout)
+                    .label("Keep RGB off after timeout")
+                    .size(14)
+                    .style(components::primary_checkbox_style)
+                    .on_toggle(Message::KeepOffAfterTimeoutChanged),
+                text("When enabled, activity will not turn the keyboard back on. Turn this off to restore lighting.")
                     .size(12)
-                    .color(MUTED),
+                    .style(theme::muted_text_style),
                 // text(timeout_status).size(12).color(MUTED)
             ]
             .spacing(10),
         );
-        column![
+        let content = column![
             keyboard_card(
                 display_color.map_or(self.color, |(r, g, b)| iced::Color::from_rgb8(r, g, b)),
                 self.brightness,
-                self.rainbow_started
+                self.rainbow_started,
+                self.rainbow_speed_offset
             ),
             color_controls,
-            animation,
-            inactivity
+            animation
         ]
-        .spacing(14)
-        .width(Fill)
-        .into()
+        .spacing(14);
+        content.push(inactivity).width(Fill).into()
     }
 }

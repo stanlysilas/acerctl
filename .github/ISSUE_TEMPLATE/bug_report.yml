@@ -1,0 +1,73 @@
+name: Bug report
+description: Report an AcerCtl problem with the device and driver details needed to investigate it
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share a separate issue for each problem. Please remove private details from any extra logs or screenshots before attaching them.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the problem and when it occurs.
+      placeholder: A short description of the issue
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the actions that trigger the problem. Include commands only if they are relevant.
+      placeholder: |
+        1. Open...
+        2. Change...
+        3. Observe...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      placeholder: What should have happened?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      placeholder: What happened instead? Include any visible error message.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: AcerCtl diagnostic report
+      description: In Settings → General → System status, choose Copy report and paste it here. It includes the laptop model, BIOS, Linux distribution, kernel, AcerCtl/driver status, and sensor readings. It omits serial numbers, UUIDs, usernames, and personal paths. If you cannot open AcerCtl or copy the report, explain why and provide your Acer laptop model, BIOS/UEFI version, Linux distribution, kernel, and AcerCtl version if known.
+      render: text
+      placeholder: Paste the complete report, or provide the fallback device details requested above.
+    validations:
+      required: true
+
+  - type: textarea
+    id: recent_changes
+    attributes:
+      label: Recent changes
+      description: Mention relevant AcerCtl, kernel, driver, BIOS/UEFI, or distribution updates.
+      placeholder: Leave blank if nothing changed recently.
+    validations:
+      required: false
+
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Logs or screenshots
+      description: Add only relevant excerpts or screenshots. Review them for serial numbers, UUIDs, usernames, and personal paths before posting.
+      placeholder: Optional
+    validations:
+      required: false

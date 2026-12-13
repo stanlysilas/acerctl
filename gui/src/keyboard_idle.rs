@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use zbus::blocking::{Connection, Proxy};
+use x11rb::connection::Connection as X11ConnectionTrait;
+use x11rb::protocol::screensaver::ConnectionExt as ScreenSaverExt;
 
 use crate::libacercontrol::dbus::AcerControlDBus;
 
@@ -14,6 +15,7 @@ const TICK: Duration = Duration::from_millis(50);
 enum Command {
     SetTimeout(u32),
     SetBrightness(u8),
+    SetKeepOffAfterTimeout(bool),
     Stop,
 }
 
@@ -22,10 +24,15 @@ pub struct KeyboardIdleController {
     status: Arc<Mutex<String>>,
     transitioning: Arc<AtomicBool>,
     dimmed: Arc<AtomicBool>,
+    kept_off_after_timeout: Arc<AtomicBool>,
 }
 
 impl KeyboardIdleController {
-    pub fn new(timeout_seconds: u32, brightness: u8) -> Self {
+    pub fn new(
+        timeout_seconds: u32,
+        brightness: u8,
+        keep_off_after_timeout: bool,
+    ) -> Self {
         let (sender, receiver) = mpsc::channel();
         let status = Arc::new(Mutex::new("Idle dimming is off".to_owned()));
         let worker_status = Arc::clone(&status);
@@ -33,6 +40,8 @@ impl KeyboardIdleController {
         let worker_transitioning = Arc::clone(&transitioning);
         let dimmed = Arc::new(AtomicBool::new(false));
         let worker_dimmed = Arc::clone(&dimmed);
+        let kept_off_after_timeout = Arc::new(AtomicBool::new(false));
+        let worker_kept_off_after_timeout = Arc::clone(&kept_off_after_timeout);
 
         thread::spawn(move || {
             run_worker(
@@ -40,8 +49,10 @@ impl KeyboardIdleController {
                 worker_status,
                 worker_transitioning,
                 worker_dimmed,
+                worker_kept_off_after_timeout,
                 timeout_seconds,
                 brightness,
+                keep_off_after_timeout,
             );
         });
 
@@ -50,6 +61,7 @@ impl KeyboardIdleController {
             status,
             transitioning,
             dimmed,
+            kept_off_after_timeout,
         }
     }
 
@@ -59,6 +71,10 @@ impl KeyboardIdleController {
 
     pub fn set_brightness(&self, brightness: u8) {
         let _ = self.sender.send(Command::SetBrightness(brightness));
+    }
+
+    pub fn set_keep_off_after_timeout(&self, enabled: bool) {
+        let _ = self.sender.send(Command::SetKeepOffAfterTimeout(enabled));
     }
 
     pub fn status(&self) -> String {
@@ -74,6 +90,10 @@ impl KeyboardIdleController {
 
     pub fn is_dimmed(&self) -> bool {
         self.dimmed.load(Ordering::Relaxed)
+    }
+
+    pub fn is_kept_off_after_timeout(&self) -> bool {
+        self.kept_off_after_timeout.load(Ordering::Relaxed)
     }
 }
 
@@ -102,6 +122,23 @@ pub fn save_timeout(seconds: u32) -> Result<(), String> {
     std::fs::rename(temporary, path).map_err(|error| error.to_string())
 }
 
+pub fn load_keep_off_after_timeout() -> bool {
+    std::fs::read_to_string(keep_off_after_timeout_path())
+        .ok()
+        .is_some_and(|value| value.trim() == "true")
+}
+
+pub fn save_keep_off_after_timeout(enabled: bool) -> Result<(), String> {
+    let path = keep_off_after_timeout_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let temporary = path.with_extension("tmp");
+    std::fs::write(&temporary, if enabled { "true\n" } else { "false\n" })
+        .map_err(|error| error.to_string())?;
+    std::fs::rename(temporary, path).map_err(|error| error.to_string())
+}
+
 pub fn load_minimize_to_tray() -> bool {
     std::fs::read_to_string(minimize_to_tray_path())
         .ok()
@@ -120,6 +157,8 @@ pub fn save_minimize_to_tray(enabled: bool) -> Result<(), String> {
 }
 
 pub fn set_login_autostart(enabled: bool) -> Result<(), String> {
+    // Keep the listener available so the hardware shortcut can open the app.
+    let enabled = enabled || crate::hotkey::enabled();
     let autostart_dir = config_home().join("autostart");
     let entry = autostart_dir.join("acerctl-background.desktop");
     let previous_entry = autostart_dir.join("acer-control-center-idle.desktop");
@@ -150,7 +189,7 @@ pub fn set_login_autostart(enabled: bool) -> Result<(), String> {
         .replace('\\', "\\\\")
         .replace('"', "\\\"");
     let contents = format!(
-        "[Desktop Entry]\nType=Application\nName=AcerCtl Background Service\nComment=Provide system tray controls and keyboard inactivity dimming\nExec=\"{escaped_executable}\" --background\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"
+        "[Desktop Entry]\nType=Application\nName=AcerCtl Background Service\nComment=Provide AcerCtl hotkeys, notifications, tray controls, keyboard effects, key remapping, and inactivity dimming\nExec=\"{escaped_executable}\" --background\nTerminal=false\nNoDisplay=true\n"
     );
     let temporary = entry.with_extension("desktop.tmp");
     std::fs::write(&temporary, contents).map_err(|error| error.to_string())?;
@@ -161,11 +200,15 @@ fn settings_path() -> PathBuf {
     app_config_dir().join("keyboard-idle-timeout")
 }
 
+fn keep_off_after_timeout_path() -> PathBuf {
+    app_config_dir().join("keyboard-idle-keep-off")
+}
+
 fn minimize_to_tray_path() -> PathBuf {
     app_config_dir().join("minimize-to-tray")
 }
 
-fn app_config_dir() -> PathBuf {
+pub(crate) fn app_config_dir() -> PathBuf {
     let root = config_home();
     let current = root.join("acerctl");
     let previous = root.join("acer-control-center");
@@ -187,12 +230,15 @@ fn run_worker(
     status: Arc<Mutex<String>>,
     transitioning: Arc<AtomicBool>,
     dimmed: Arc<AtomicBool>,
+    kept_off_after_timeout: Arc<AtomicBool>,
     mut timeout_seconds: u32,
     mut base_brightness: u8,
+    mut keep_off_after_timeout: bool,
 ) {
     let mut desktop_idle = DesktopIdleMonitor::default();
     let mut hardware: Option<AcerControlDBus> = None;
     let mut is_idle = false;
+    let mut keep_off_latched = false;
     let mut idle_confirmations = 0_u8;
     let mut active_confirmations = 0_u8;
     let mut current = base_brightness as f32;
@@ -204,9 +250,8 @@ fn run_worker(
     let mut next_poll = Instant::now();
 
     log::info!(
-        "Keyboard idle controller started (timeout={}s, desktop={}, session_type={})",
+        "Keyboard idle controller started (timeout={}s, session_type={})",
         timeout_seconds,
-        std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_else(|_| "unknown".into()),
         std::env::var("XDG_SESSION_TYPE").unwrap_or_else(|_| "unknown".into())
     );
 
@@ -216,6 +261,7 @@ fn run_worker(
                 timeout_seconds = seconds;
                 if seconds == 0 {
                     is_idle = false;
+                    keep_off_latched = false;
                     idle_confirmations = 0;
                     active_confirmations = 0;
                     set_status(&status, "Idle dimming is off");
@@ -225,15 +271,25 @@ fn run_worker(
             }
             Ok(Command::SetBrightness(value)) => {
                 base_brightness = value;
+                keep_off_latched = false;
                 last_sent = Some(value);
                 current = value as f32;
                 transition_from = current;
                 transition_to = if is_idle { 0.0 } else { current };
                 transition_started = Instant::now();
             }
+            Ok(Command::SetKeepOffAfterTimeout(enabled)) => {
+                keep_off_after_timeout = enabled;
+                if !enabled {
+                    keep_off_latched = false;
+                } else if is_idle {
+                    keep_off_latched = true;
+                }
+            }
             Ok(Command::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
                 if let Some(bus) = hardware.as_ref() {
-                    let _ = bus.set_keyboard_brightness_transient(base_brightness);
+                    let brightness = if keep_off_latched { 0 } else { base_brightness };
+                    let _ = bus.set_keyboard_brightness_transient(brightness);
                 }
                 break;
             }
@@ -242,6 +298,7 @@ fn run_worker(
 
         let now = Instant::now();
         dimmed.store(timeout_seconds > 0 && is_idle, Ordering::Relaxed);
+        kept_off_after_timeout.store(keep_off_latched, Ordering::Relaxed);
         if timeout_seconds > 0 && now >= next_poll {
             match desktop_idle.seconds_since_activity() {
                 Ok(idle_seconds) => {
@@ -251,7 +308,11 @@ fn run_worker(
                             if active_confirmations >= 2 {
                                 is_idle = false;
                                 idle_confirmations = 0;
-                                log::info!("User activity detected; restoring keyboard lighting");
+                                if keep_off_latched {
+                                    log::info!("User activity detected; keyboard lighting remains off");
+                                } else {
+                                    log::info!("User activity detected; restoring keyboard lighting");
+                                }
                             }
                         } else {
                             active_confirmations = 0;
@@ -260,6 +321,7 @@ fn run_worker(
                         idle_confirmations = idle_confirmations.saturating_add(1);
                         if idle_confirmations >= 2 {
                             is_idle = true;
+                            keep_off_latched |= keep_off_after_timeout;
                             active_confirmations = 0;
                             log::info!("Idle timeout reached; fading keyboard lighting");
                         }
@@ -270,6 +332,8 @@ fn run_worker(
                         &status,
                         if is_idle {
                             "Dimming after inactivity"
+                        } else if keep_off_latched {
+                            "Keyboard remains off after inactivity"
                         } else {
                             "Idle dimming is ready"
                         },
@@ -291,7 +355,7 @@ fn run_worker(
             next_poll = now + Duration::from_millis(500);
         }
 
-        let target = if timeout_seconds > 0 && is_idle {
+        let target = if (timeout_seconds > 0 && is_idle) || keep_off_latched {
             0.0
         } else {
             base_brightness as f32
@@ -348,102 +412,41 @@ fn set_status(status: &Mutex<String>, message: &str) {
 
 #[derive(Default)]
 struct DesktopIdleMonitor {
-    session: Option<Connection>,
     wayland: Option<Result<crate::wayland_idle::WaylandIdleMonitor, String>>,
+    x11: Option<Result<X11IdleMonitor, String>>,
     active_source: Option<&'static str>,
-    kde_screensaver: Option<bool>,
-    api_probe_logged: bool,
 }
 
 impl DesktopIdleMonitor {
     fn seconds_since_activity(&mut self) -> Result<u32, String> {
-        if self.session.is_none() {
-            self.session = Some(Connection::session().map_err(|error| error.to_string())?);
-        }
-        let Some(session) = self.session.clone() else {
-            return Err("Desktop idle detection is unavailable".into());
-        };
-
-        let mut dbus_errors = Vec::new();
-        for (service, path) in [
-            (
-                "org.freedesktop.ScreenSaver",
-                "/org/freedesktop/ScreenSaver",
-            ),
-            ("org.freedesktop.ScreenSaver", "/ScreenSaver"),
-            ("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver"),
-        ] {
-            match Proxy::new(
-                &session,
-                service,
-                path,
-                "org.freedesktop.ScreenSaver",
-            ) {
-                Ok(proxy) => match proxy.call::<_, _, u32>("GetSessionIdleTime", &()) {
-                    Ok(idle_seconds) => {
-                        let is_kde = *self.kde_screensaver.get_or_insert_with(|| {
-                            is_kde_screensaver(&session, path)
-                        });
-                        if is_kde {
-                            self.log_source("KDE ScreenSaver.GetSessionIdleTime (milliseconds)");
-                            self.log_dbus_probe_errors(&dbus_errors);
-                            return Ok(idle_seconds / 1000);
-                        }
-                        self.log_source("org.freedesktop.ScreenSaver.GetSessionIdleTime");
-                        self.log_dbus_probe_errors(&dbus_errors);
-                        return Ok(idle_seconds);
-                    }
-                    Err(error) => dbus_errors.push(format!(
-                        "{service} {path} GetSessionIdleTime: {error}"
-                    )),
-                },
-                Err(error) => dbus_errors.push(format!("{service} {path}: {error}")),
-            }
-        }
-
-        let mutter = Proxy::new(
-            &session,
-            "org.gnome.Mutter.IdleMonitor",
-            "/org/gnome/Mutter/IdleMonitor/Core",
-            "org.gnome.Mutter.IdleMonitor",
-        );
-        match mutter {
-            Ok(mutter) => match mutter.call::<_, _, u64>("GetIdletime", &()) {
-                Ok(idle_millis) => {
-                    self.log_source("org.gnome.Mutter.IdleMonitor.GetIdletime");
-                    self.log_dbus_probe_errors(&dbus_errors);
-                    return Ok((idle_millis / 1000).min(u32::MAX as u64) as u32);
-                }
-                Err(error) => dbus_errors.push(format!(
-                    "org.gnome.Mutter.IdleMonitor.GetIdletime: {error}"
-                )),
-            },
-            Err(error) => dbus_errors.push(format!("Mutter idle monitor: {error}")),
-        }
-
-        self.log_dbus_probe_errors(&dbus_errors);
-
-        let wayland_session = std::env::var("XDG_SESSION_TYPE")
-            .is_ok_and(|session_type| session_type.eq_ignore_ascii_case("wayland"))
-            || std::env::var_os("WAYLAND_DISPLAY").is_some();
-        if wayland_session {
+        if is_wayland_session() {
             if self.wayland.is_none() {
-                log::info!("D-Bus idle counters unavailable; probing Wayland idle protocols");
                 self.wayland = Some(crate::wayland_idle::WaylandIdleMonitor::new());
             }
             if self.wayland.as_ref().is_some_and(Result::is_ok) {
-                self.log_source("Wayland idle notification");
+                self.log_source("Wayland ext-idle-notify-v1");
             }
             if let Some(Ok(monitor)) = &self.wayland {
                 return monitor.seconds_since_activity();
             }
             if let Some(Err(error)) = &self.wayland {
-                return Err(format!(
-                    "D-Bus idle APIs unavailable and Wayland idle detection failed: {error}"
-                ));
+                return Err(format!("Wayland idle detection failed: {error}"));
+            }
+        } else if std::env::var_os("DISPLAY").is_some() {
+            if self.x11.is_none() {
+                self.x11 = Some(X11IdleMonitor::new());
+            }
+            if self.x11.as_ref().is_some_and(Result::is_ok) {
+                self.log_source("X11 ScreenSaver extension");
+            }
+            if let Some(Ok(monitor)) = &self.x11 {
+                return monitor.seconds_since_activity();
+            }
+            if let Some(Err(error)) = &self.x11 {
+                return Err(format!("X11 idle detection failed: {error}"));
             }
         }
-        Err("no supported desktop idle-time API is available".into())
+        Err("no supported Wayland or X11 session was found".into())
     }
 
     fn log_source(&mut self, source: &'static str) {
@@ -453,33 +456,39 @@ impl DesktopIdleMonitor {
         }
     }
 
-    fn log_dbus_probe_errors(&mut self, errors: &[String]) {
-        if !self.api_probe_logged {
-            for error in errors {
-                log::debug!("Idle API probe failed: {error}");
-            }
-            self.api_probe_logged = true;
-        }
-    }
 }
 
-fn is_kde_screensaver(session: &Connection, path: &str) -> bool {
-    let desktop_is_kde = std::env::var("XDG_CURRENT_DESKTOP")
-        .unwrap_or_default()
-        .split(':')
-        .any(|desktop| {
-            let desktop = desktop.to_ascii_lowercase();
-            desktop.contains("kde") || desktop.contains("plasma")
-        });
-    if desktop_is_kde {
-        return true;
+fn is_wayland_session() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_some()
+        || std::env::var("XDG_SESSION_TYPE")
+            .is_ok_and(|session_type| session_type.eq_ignore_ascii_case("wayland"))
+}
+
+struct X11IdleMonitor {
+    connection: x11rb::rust_connection::RustConnection,
+    root: u32,
+}
+
+impl X11IdleMonitor {
+    fn new() -> Result<Self, String> {
+        let (connection, screen_index) =
+            x11rb::connect(None).map_err(|error| format!("Could not connect to X11: {error}"))?;
+        let root = connection
+            .setup()
+            .roots
+            .get(screen_index)
+            .ok_or_else(|| "X11 server did not provide a screen".to_owned())?
+            .root;
+        Ok(Self { connection, root })
     }
-    Proxy::new(
-        session,
-        "org.freedesktop.ScreenSaver",
-        path,
-        "org.freedesktop.DBus.Introspectable",
-    )
-    .and_then(|proxy| proxy.call::<_, _, String>("Introspect", &()))
-    .is_ok_and(|xml| xml.contains("<interface name=\"org.kde.screensaver\""))
+
+    fn seconds_since_activity(&self) -> Result<u32, String> {
+        let reply = self
+            .connection
+            .screensaver_query_info(self.root)
+            .map_err(|error| format!("Could not query the X11 ScreenSaver extension: {error}"))?
+            .reply()
+            .map_err(|error| format!("Could not read the X11 ScreenSaver reply: {error}"))?;
+        Ok(reply.ms_since_user_input / 1000)
+    }
 }

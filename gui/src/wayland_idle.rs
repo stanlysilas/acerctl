@@ -1,5 +1,4 @@
-//! Wayland idle-notification fallback for compositors that do not expose an
-//! idle-time counter over D-Bus (notably KWin on Plasma Wayland).
+//! Wayland idle notifications through the generic ext-idle-notify protocol.
 
 use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +12,6 @@ use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, delegate_noop};
 use wayland_protocols::ext::idle_notify::v1::client::{
     ext_idle_notification_v1, ext_idle_notifier_v1,
 };
-use wayland_protocols_plasma::idle::client::{org_kde_kwin_idle, org_kde_kwin_idle_timeout};
 
 type IdleState = Arc<Mutex<Option<Instant>>>;
 
@@ -80,14 +78,9 @@ impl Drop for WaylandIdleMonitor {
     }
 }
 
-enum Notification {
-    Standard(ext_idle_notification_v1::ExtIdleNotificationV1),
-    Plasma(org_kde_kwin_idle_timeout::OrgKdeKwinIdleTimeout),
-}
-
 struct State {
     _seat: wl_seat::WlSeat,
-    notification: Option<Notification>,
+    notification: Option<ext_idle_notification_v1::ExtIdleNotificationV1>,
     idle_since: IdleState,
 }
 
@@ -133,26 +126,8 @@ impl Dispatch<ext_idle_notification_v1::ExtIdleNotificationV1, ()> for State {
     }
 }
 
-impl Dispatch<org_kde_kwin_idle_timeout::OrgKdeKwinIdleTimeout, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &org_kde_kwin_idle_timeout::OrgKdeKwinIdleTimeout,
-        event: org_kde_kwin_idle_timeout::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            org_kde_kwin_idle_timeout::Event::Idle => mark_idle(state),
-            org_kde_kwin_idle_timeout::Event::Resumed => mark_active(state),
-            _ => {}
-        }
-    }
-}
-
 delegate_noop!(State: ignore wl_seat::WlSeat);
 delegate_noop!(State: ext_idle_notifier_v1::ExtIdleNotifierV1);
-delegate_noop!(State: org_kde_kwin_idle::OrgKdeKwinIdle);
 
 fn run_wayland_monitor(
     idle_since: IdleState,
@@ -180,16 +155,10 @@ fn run_wayland_monitor(
         } else {
             notifier.get_idle_notification(1_000, &seat, &handle, ())
         };
-        state.notification = Some(Notification::Standard(notification));
+        state.notification = Some(notification);
         log::info!("Using Wayland ext-idle-notify-v1 idle detection");
-    } else if let Ok(idle) =
-        globals.bind::<org_kde_kwin_idle::OrgKdeKwinIdle, _, _>(&handle, 1..=1, ())
-    {
-        let notification = idle.get_idle_timeout(&seat, 1_000, &handle, ());
-        state.notification = Some(Notification::Plasma(notification));
-        log::info!("Using KWin org_kde_kwin_idle detection");
     } else {
-        return Err("compositor offers neither ext-idle-notify-v1 nor KWin idle protocol".into());
+        return Err("Wayland compositor does not offer ext-idle-notify-v1".into());
     }
 
     queue
@@ -231,10 +200,7 @@ fn run_wayland_monitor(
     }
 
     if let Some(notification) = state.notification.take() {
-        match notification {
-            Notification::Standard(notification) => notification.destroy(),
-            Notification::Plasma(notification) => notification.release(),
-        }
+        notification.destroy();
     }
     Ok(())
 }

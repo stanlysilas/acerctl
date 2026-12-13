@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
 use crate::animation::HardwareAnimationBackend;
-use crate::backend::HardwareBackend;
+use crate::backend::{HardwareBackend, PerformanceModeStatus};
+use crate::keyboard_remap::{self, KeyboardRemapManager, Mapping};
 
 pub struct AcerService {
     backend: Arc<dyn HardwareBackend>,
     animation_backend: Arc<dyn HardwareAnimationBackend>,
+    keyboard_remap: KeyboardRemapManager,
 }
 
 impl AcerService {
@@ -16,7 +18,36 @@ impl AcerService {
         Self {
             backend,
             animation_backend,
+            keyboard_remap: KeyboardRemapManager::default(),
         }
+    }
+
+    pub fn get_key_remap_device_status(&self) -> String {
+        keyboard_remap::internal_keyboard_status()
+    }
+
+    pub fn get_key_remap_status(&self) -> String {
+        self.keyboard_remap.status()
+    }
+
+    pub fn test_key_remap(&self, source: u16, targets: Vec<u16>) -> Result<(), String> {
+        self.keyboard_remap.test(Mapping { source, targets })
+    }
+
+    pub fn activate_key_remap(&self, source: u16, targets: Vec<u16>) -> Result<(), String> {
+        self.keyboard_remap.activate(Mapping { source, targets })
+    }
+
+    pub fn confirm_key_remap_test(&self) -> Result<(), String> {
+        self.keyboard_remap.confirm()
+    }
+
+    pub fn keep_key_remap_alive(&self) {
+        self.keyboard_remap.keep_alive();
+    }
+
+    pub fn stop_key_remap(&self) {
+        self.keyboard_remap.stop();
     }
 
     pub fn get_keyboard_brightness(
@@ -64,6 +95,10 @@ impl AcerService {
 
     pub fn get_performance_mode(&self) -> Result<Option<u8>, String> {
         self.backend.get_performance_mode()
+    }
+
+    pub fn get_performance_mode_status(&self) -> Result<Option<PerformanceModeStatus>, String> {
+        self.backend.get_performance_mode_status()
     }
 
     pub fn get_cpu_temperature(&self) -> Result<i32, String> {

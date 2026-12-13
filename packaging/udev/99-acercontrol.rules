@@ -1,1 +1,3 @@
 KERNEL=="acer_io", GROUP="acercontrol", MODE="0660"
+SUBSYSTEM=="input", KERNEL=="event*", KERNELS=="acer_keyboard", GROUP="acercontrol", MODE="0660"
+KERNEL=="rfkill", GROUP="acercontrol", MODE="0660"

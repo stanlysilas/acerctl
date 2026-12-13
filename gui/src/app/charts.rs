@@ -5,8 +5,7 @@ use iced::widget::canvas::Event;
 use iced::widget::canvas::{self, Frame, Path, Stroke};
 use iced::{Color, Point, Rectangle, Renderer, Theme, mouse};
 
-use super::theme::{MUTED, SURFACE, TEXT};
-use crate::components::{DARK_CHARCOAL, PRIMARY_WHITE};
+use super::theme;
 
 use super::ChartMode;
 use super::state::DashboardSample;
@@ -22,7 +21,7 @@ impl<Message> canvas::Program<Message> for FanCurveGraph {
         &self,
         _state: &(),
         renderer: &Renderer,
-        _theme: &Theme,
+        theme: &Theme,
         bounds: Rectangle,
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
@@ -34,9 +33,9 @@ impl<Message> canvas::Program<Message> for FanCurveGraph {
         let color = if self.enabled {
             self.color
         } else {
-            DARK_CHARCOAL
+            theme::muted(theme)
         };
-        let grid = DARK_CHARCOAL;
+        let grid = theme::secondary(theme);
         for duty in [0, 50, 100] {
             let y = bottom - (bottom - top) * duty as f32 / 100.0;
             frame.stroke(
@@ -47,7 +46,7 @@ impl<Message> canvas::Program<Message> for FanCurveGraph {
                 content: format!("{duty}%"),
                 position: Point::new(0.0, y - 6.0),
                 max_width: left - 4.0,
-                color: MUTED,
+                color: theme::muted(theme),
                 size: 10.0.into(),
                 ..Default::default()
             });
@@ -62,7 +61,7 @@ impl<Message> canvas::Program<Message> for FanCurveGraph {
                 content: temperature.to_string(),
                 position: Point::new(x - 8.0, bottom + 7.0),
                 max_width: 24.0,
-                color: MUTED,
+                color: theme::muted(theme),
                 size: 10.0.into(),
                 ..Default::default()
             });
@@ -90,12 +89,35 @@ impl<Message> canvas::Program<Message> for FanCurveGraph {
             frame.fill(&Path::circle(*point, 5.0), color);
             frame.stroke(
                 &Path::circle(*point, 5.0),
-                Stroke::default().with_color(TEXT).with_width(1.0),
+                Stroke::default()
+                    .with_color(theme::text(theme))
+                    .with_width(1.0),
+            );
+            let label_width = 22.0;
+            let label_height = 16.0;
+            let label_x = if point.x + 7.0 + label_width > right {
+                point.x - label_width - 7.0
+            } else {
+                point.x + 7.0
+            };
+            let label_y = (point.y - label_height - 3.0)
+                .clamp(2.0, (bounds.height - label_height - 2.0).max(2.0));
+            let label_background = Path::rounded_rectangle(
+                Point::new(label_x, label_y),
+                iced::Size::new(label_width, label_height),
+                iced::border::Radius::new(4.0),
+            );
+            frame.fill(&label_background, theme::surface(theme));
+            frame.stroke(
+                &label_background,
+                Stroke::default()
+                    .with_color(theme::border(theme))
+                    .with_width(1.0),
             );
             frame.fill_text(canvas::Text {
                 content: format!("P{index}"),
-                position: Point::new(point.x + 7.0, point.y - 13.0),
-                color: TEXT,
+                position: Point::new(label_x + 4.0, label_y + 2.0),
+                color: theme::text(theme),
                 size: 10.0.into(),
                 ..Default::default()
             });
@@ -105,7 +127,7 @@ impl<Message> canvas::Program<Message> for FanCurveGraph {
 }
 
 pub(super) fn format_rpm(rpm: i32) -> String {
-    format!("{} RPM", format_number(rpm))
+    format!("{} rpm", format_number(rpm))
 }
 
 pub(super) fn spark_values(
@@ -148,6 +170,7 @@ impl<Message> canvas::Program<Message> for Sparkline {
 pub(super) struct HistoryChart {
     pub(super) samples: Vec<DashboardSample>,
     pub(super) mode: ChartMode,
+    pub(super) cpu_color: Color,
     pub(super) gpu_color: Color,
 }
 impl<Message> canvas::Program<Message> for HistoryChart {
@@ -173,7 +196,7 @@ impl<Message> canvas::Program<Message> for HistoryChart {
         &self,
         _state: &(),
         renderer: &Renderer,
-        _theme: &Theme,
+        theme: &Theme,
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
@@ -190,7 +213,9 @@ impl<Message> canvas::Program<Message> for HistoryChart {
             let y = top + (bottom - top) * fraction;
             frame.stroke(
                 &Path::line(Point::new(left, y), Point::new(right, y)),
-                Stroke::default().with_color(DARK_CHARCOAL).with_width(1.0),
+                Stroke::default()
+                    .with_color(theme::secondary(theme))
+                    .with_width(1.0),
             );
         }
         let (cpu, gpu) = match self.mode {
@@ -225,7 +250,7 @@ impl<Message> canvas::Program<Message> for HistoryChart {
         let maximum_f = maximum as f32 + margin;
         let cpu_points = chart_points_scaled(&cpu, left, top, right, bottom, minimum_f, maximum_f);
         let gpu_points = chart_points_scaled(&gpu, left, top, right, bottom, minimum_f, maximum_f);
-        draw_series(&mut frame, &cpu_points, PRIMARY_WHITE, 2.0);
+        draw_series(&mut frame, &cpu_points, self.cpu_color, 2.0);
         draw_series(&mut frame, &gpu_points, self.gpu_color, 2.0);
         if let Some(position) = cursor.position_in(bounds) {
             if position.x >= left && position.x <= right {
@@ -273,27 +298,29 @@ impl<Message> canvas::Program<Message> for HistoryChart {
                         iced::Size::new(card_w, card_h),
                         iced::border::Radius::new(8.0),
                     );
-                    frame.fill(&card, SURFACE);
+                    frame.fill(&card, theme::surface(theme));
                     frame.stroke(
                         &card,
-                        Stroke::default().with_color(DARK_CHARCOAL).with_width(1.0),
+                        Stroke::default()
+                            .with_color(theme::border(theme))
+                            .with_width(1.0),
                     );
                     frame.fill_text(canvas::Text {
                         content: format!("{heading} · {time}"),
                         position: Point::new(card_x + 10.0, top + 8.0),
-                        color: MUTED,
+                        color: theme::muted(theme),
                         size: 11.0.into(),
                         ..Default::default()
                     });
                     frame.fill_text(canvas::Text {
-                        content: format!("CPU  {cpu_v}"),
+                        content: format!("Processor  {cpu_v}"),
                         position: Point::new(card_x + 10.0, top + 24.0),
-                        color: PRIMARY_WHITE,
+                        color: self.cpu_color,
                         size: 12.0.into(),
                         ..Default::default()
                     });
                     frame.fill_text(canvas::Text {
-                        content: format!("GPU  {gpu_v}"),
+                        content: format!("Graphics processor  {gpu_v}"),
                         position: Point::new(card_x + 10.0, top + 40.0),
                         color: self.gpu_color,
                         size: 12.0.into(),
@@ -304,13 +331,15 @@ impl<Message> canvas::Program<Message> for HistoryChart {
                             / self.samples.len().saturating_sub(1).max(1) as f32;
                     frame.stroke(
                         &Path::line(Point::new(x, top), Point::new(x, bottom)),
-                        Stroke::default().with_color(TEXT).with_width(0.8),
+                        Stroke::default()
+                            .with_color(theme::text(theme))
+                            .with_width(0.8),
                     );
                 }
             }
         }
         for (value, color) in [
-            cpu_points.last().map(|p| *p).zip(Some(PRIMARY_WHITE)),
+            cpu_points.last().map(|p| *p).zip(Some(self.cpu_color)),
             gpu_points.last().map(|p| *p).zip(Some(self.gpu_color)),
         ]
         .into_iter()
@@ -321,7 +350,7 @@ impl<Message> canvas::Program<Message> for HistoryChart {
         let unit = if self.mode == ChartMode::Temperature {
             "°C"
         } else {
-            "RPM"
+            "rpm"
         };
         for fraction in [0.12, 0.50, 0.88] {
             let value = maximum_f - (maximum_f - minimum_f) * fraction;
@@ -334,7 +363,7 @@ impl<Message> canvas::Program<Message> for HistoryChart {
                 content: label,
                 position: Point::new(0.0, top + (bottom - top) * fraction - 6.0),
                 max_width: left - 3.0,
-                color: MUTED,
+                color: theme::muted(theme),
                 size: 10.0.into(),
                 ..Default::default()
             });

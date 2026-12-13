@@ -6,6 +6,16 @@ pub struct HardwareCapabilities {
     pub wave: bool,
 }
 
+/// A read-only performance mode reported by a model backend.
+///
+/// Mode IDs and labels are device-specific; generic UI code must not infer
+/// either from a shared numeric range.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PerformanceModeStatus {
+    pub id: u8,
+    pub name: Option<String>,
+}
+
 pub trait HardwareBackend: Send + Sync {
     fn capabilities(&self) -> HardwareCapabilities;
 
@@ -44,9 +54,18 @@ pub trait HardwareBackend: Send + Sync {
         Err("FlexiCharger limits are unavailable on this device".into())
     }
 
-    /// Read-only last performance mode applied through AcerCtl, when supported.
+    /// Read the current performance mode ID when this backend supports it.
     fn get_performance_mode(&self) -> Result<Option<u8>, String> {
         Err("Performance mode status is unavailable on this device".into())
+    }
+
+    /// Read the current performance mode with an optional backend-provided
+    /// label. Backends may keep their existing ID-only implementation; labels
+    /// belong to the device backend that knows the model's mapping.
+    fn get_performance_mode_status(&self) -> Result<Option<PerformanceModeStatus>, String> {
+        self.get_performance_mode().map(|mode| {
+            mode.map(|id| PerformanceModeStatus { id, name: None })
+        })
     }
 
     fn set_fan_max(&self) -> Result<(), String>;

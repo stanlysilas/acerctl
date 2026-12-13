@@ -3,51 +3,58 @@ use iced::{Alignment, Background, Border, Color, Element, Fill, Length, Theme};
 
 use iced_font_awesome::fa_icon_solid;
 
-use crate::components::{self, PRIMARY_WHITE, SOFT_WHITE};
+use crate::components;
 
 use super::super::charts::{HistoryChart, format_rpm, spark_values};
 use super::super::color::to_u8;
 use super::super::keyboard::keyboard_card;
 use super::super::segmented::segmented_pair;
-use super::super::theme::{MUTED, TEXT};
+use super::super::theme;
 use super::super::widgets::{compact_badge, dashboard_metric, palette_swatches, panel};
 use super::super::{ChartMode, ControlCenter, Message, Page};
 
 impl ControlCenter {
     pub(super) fn dashboard_view(&self) -> Element<'_, Message> {
+        let app_theme = self.iced_theme();
+        let history_cpu_color = theme::history_cpu_color(&app_theme);
+        let history_gpu_color = theme::history_gpu_color(&app_theme, self.gpu_vendor.accent());
         let latest = self.dashboard_samples.back().copied().unwrap_or_default();
         let fan_mode = if self.fan_curve_active {
-            "Custom curve"
+            if self.fan_mode == components::FanMode::AcerCtl {
+                "AcerCtl"
+            } else {
+                "Custom curve"
+            }
         } else if self.fan_mode_confirmed {
             if self.fan_mode == components::FanMode::Auto {
-                "Auto"
+                "Automatic"
             } else {
                 "Max"
             }
         } else {
-            "Auto assumed"
+            "Automatic assumed"
         };
         let cpu_cards = row![
             dashboard_metric(
-                "CPU temperature",
+                "Processor temperature",
                 latest
                     .cpu_temp
                     .map(|v| format!("{v}°C"))
                     .unwrap_or_else(|| "Unavailable".into()),
                 "Live sensor",
                 "microchip",
-                PRIMARY_WHITE,
+                history_cpu_color,
                 spark_values(&self.dashboard_samples, ChartMode::Temperature, true),
             ),
             dashboard_metric(
-                "CPU fan",
+                "Processor fan",
                 latest
                     .cpu_fan
                     .map(format_rpm)
                     .unwrap_or_else(|| "Unavailable".into()),
                 &format!("Fan mode · {fan_mode}"),
                 "fan",
-                PRIMARY_WHITE,
+                history_cpu_color,
                 spark_values(&self.dashboard_samples, ChartMode::Fans, true),
             ),
         ]
@@ -55,25 +62,25 @@ impl ControlCenter {
         .width(Fill);
         let gpu_cards = row![
             dashboard_metric(
-                "GPU temperature",
+                "Graphics processor temperature",
                 latest
                     .gpu_temp
                     .map(|v| format!("{v}°C"))
                     .unwrap_or_else(|| "Unavailable".into()),
                 &format!("{} · Live sensor", self.gpu_vendor.name()),
                 "gauge-high",
-                self.gpu_vendor.accent(),
+                history_gpu_color,
                 spark_values(&self.dashboard_samples, ChartMode::Temperature, false),
             ),
             dashboard_metric(
-                "GPU fan",
+                "Graphics processor fan",
                 latest
                     .gpu_fan
                     .map(format_rpm)
                     .unwrap_or_else(|| "Unavailable".into()),
                 &format!("Fan mode · {fan_mode}"),
                 "fan",
-                self.gpu_vendor.accent(),
+                history_gpu_color,
                 spark_values(&self.dashboard_samples, ChartMode::Fans, false),
             ),
         ]
@@ -81,17 +88,59 @@ impl ControlCenter {
         .width(Fill);
         let cards = column![cpu_cards, gpu_cards].spacing(10).width(Fill);
 
+        let (preset_badge, preset_details) = match &self.last_applied_preset {
+            Some((name, source, true)) => ("Applied", format!("{source} preset · {name}")),
+            Some((name, source, false)) => ("Partial", format!("{source} preset · {name}")),
+            None => (
+                "Not applied",
+                "Apply a ready-to-use or saved preset to see it here.".to_owned(),
+            ),
+        };
+        let preset_detail: Element<'_, Message> = if self.last_applied_preset.is_some() {
+            text(preset_details)
+                .size(12)
+                .style(theme::muted_text_style)
+                .into()
+        } else {
+            row![
+                text(preset_details)
+                    .size(12)
+                    .style(theme::muted_text_style)
+                    .width(Fill),
+                components::compact_action_button(
+                    "Open presets",
+                    Some(Message::Navigate(Page::Profiles)),
+                ),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center)
+            .into()
+        };
+        let preset_status_card = panel(
+            column![
+                row![
+                    components::section_title("Last applied preset"),
+                    iced::widget::Space::new().width(Fill),
+                    compact_badge(preset_badge),
+                ]
+                .width(Fill)
+                .align_y(Alignment::Center),
+                preset_detail,
+            ]
+            .spacing(8),
+        );
+
         let temp_selected = self.chart_mode == ChartMode::Temperature;
         let chart_header = row![
             fa_icon_solid::<Theme>("wave-square")
                 .size(14.0_f32)
-                .color(PRIMARY_WHITE),
+                .style(theme::accent_text_style),
             components::section_title("Live history"),
             iced::widget::Space::new().width(Fill),
-            text("● CPU").size(11).color(PRIMARY_WHITE),
+            text("● Processor").size(11).color(history_cpu_color),
             text(format!("● {}", self.gpu_vendor.name()))
                 .size(11)
-                .color(self.gpu_vendor.accent()),
+                .color(history_gpu_color),
             segmented_pair(
                 "Temp",
                 temp_selected,
@@ -106,7 +155,8 @@ impl ControlCenter {
         let chart = canvas(HistoryChart {
             samples: self.dashboard_samples.iter().copied().collect(),
             mode: self.chart_mode,
-            gpu_color: self.gpu_vendor.accent(),
+            cpu_color: history_cpu_color,
+            gpu_color: history_gpu_color,
         })
         .width(Fill)
         .height(Length::Fixed(230.0));
@@ -116,7 +166,7 @@ impl ControlCenter {
                 self.dashboard_samples.len()
             ))
             .size(11)
-            .color(MUTED),
+            .style(theme::muted_text_style),
             iced::widget::Space::new().width(Fill),
             // text("Source: laptop firmware telemetry")
             //     .size(11)
@@ -128,7 +178,11 @@ impl ControlCenter {
             panel(column![chart_header, chart, rule::horizontal(1), chart_footer].spacing(12))
                 .height(Length::Fixed(350.0));
 
-        let display_color = self.display_sync.as_ref().and_then(|sync| sync.color());
+        let display_color = if self.effect_mode == crate::keyboard_effect::Mode::DisplaySync {
+            self.display_sync_color
+        } else {
+            None
+        };
         let (red, green, blue) = display_color.unwrap_or_else(|| {
             (
                 to_u8(self.color.r),
@@ -138,7 +192,7 @@ impl ControlCenter {
         });
         let preview_color = display_color.map_or(self.color, |(r, g, b)| Color::from_rgb8(r, g, b));
         let brightness_percent = (u16::from(self.brightness) * 100 / 255) as u8;
-        let effect = if display_color.is_some() {
+        let effect = if self.effect_mode == crate::keyboard_effect::Mode::DisplaySync {
             "Display sync"
         } else if !self.animation_mode_confirmed {
             "Unknown"
@@ -152,8 +206,8 @@ impl ControlCenter {
         let rgb_header = row![
             fa_icon_solid::<Theme>("palette")
                 .size(14.0_f32)
-                .color(PRIMARY_WHITE),
-            components::section_title("Active keyboard RGB"),
+                .style(theme::accent_text_style),
+            components::section_title("Active keyboard lighting"),
             iced::widget::Space::new().width(Fill),
             compact_badge(effect),
         ]
@@ -164,31 +218,31 @@ impl ControlCenter {
             container(text(" ").size(16))
                 .width(20)
                 .height(20)
-                .style(move |_| container::Style {
+                .style(move |theme| container::Style {
                     background: Some(Background::Color(preview_color)),
                     border: Border {
-                        color: SOFT_WHITE,
+                        color: theme::text(theme),
                         width: 1.0,
                         radius: 4.into()
                     },
                     ..Default::default()
                 }),
             column![
-                text(format!("#{red:02X}{green:02X}{blue:02X}"))
+                text(format!("#{red:02x}{green:02x}{blue:02x}"))
                     .size(12)
-                    .color(TEXT),
+                    .style(theme::text_style),
                 text(format!(
-                    "rgb({red}, {green}, {blue}) · Single color setting"
+                    "Red {red} · green {green} · blue {blue} · single color setting"
                 ))
                 .size(10)
-                .color(MUTED)
+                .style(theme::muted_text_style)
             ]
             .spacing(2),
             iced::widget::Space::new().width(Fill),
             column![
-                text(format!("{brightness_percent}% Brightness"))
+                text(format!("Brightness {brightness_percent}%"))
                     .size(11)
-                    .color(TEXT),
+                    .style(theme::text_style),
                 // text("Configured level").size(10).color(MUTED)
             ]
             .align_x(Alignment::End)
@@ -207,7 +261,12 @@ impl ControlCenter {
             "Open full controller",
             Some(Message::Navigate(Page::Keyboard)),
         );
-        let keyboard_card = keyboard_card(preview_color, self.brightness, self.rainbow_started);
+        let keyboard_card = keyboard_card(
+            preview_color,
+            self.brightness,
+            self.rainbow_started,
+            self.rainbow_speed_offset,
+        );
         let rgb_panel = panel(
             column![
                 rgb_header,
@@ -228,7 +287,7 @@ impl ControlCenter {
             .spacing(10),
         );
 
-        column![cards, chart_panel, rgb_panel]
+        column![cards, preset_status_card, chart_panel, rgb_panel]
             .spacing(14)
             .width(Fill)
             .into()

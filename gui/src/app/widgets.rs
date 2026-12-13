@@ -1,13 +1,13 @@
-use iced::widget::{button, canvas, column, container, row, rule, slider, text};
+use iced::widget::{button, canvas, column, container, row, slider, text};
 use iced::{Alignment, Background, Border, Color, Element, Fill, Length, Theme};
 
 use iced_font_awesome::{fa_icon_brands, fa_icon_solid};
 
-use crate::components::{self, DARK_CHARCOAL, MUTED_GRAY, PRIMARY_WHITE, SOFT_WHITE};
+use crate::components;
 
 use super::Message;
 use super::charts::Sparkline;
-use super::theme::{BORDER, MUTED, SURFACE, TEXT};
+use super::theme;
 
 pub(super) fn rounded_avatar<'a>(
     handle: &'a iced::widget::image::Handle,
@@ -29,14 +29,18 @@ pub(super) fn sidebar_social_link(
     expanded: bool,
 ) -> Element<'static, Message> {
     let icon_view = match label {
-        "GitHub" => fa_icon_brands::<Theme>("github").size(16.0_f32).color(TEXT),
+        "GitHub" => fa_icon_brands::<Theme>("github")
+            .size(16.0_f32)
+            .style(theme::text_style),
         "Discord" => fa_icon_brands::<Theme>("discord")
             .size(16.0_f32)
-            .color(TEXT),
-        _ => fa_icon_solid::<Theme>(icon).size(14.0_f32).color(TEXT),
+            .style(theme::text_style),
+        _ => fa_icon_solid::<Theme>(icon)
+            .size(14.0_f32)
+            .style(theme::text_style),
     };
     let contents: Element<'static, Message> = if expanded {
-        row![icon_view, text(label).size(11).color(TEXT)]
+        row![icon_view, text(label).size(11).style(theme::text_style)]
             .spacing(6)
             .align_y(Alignment::Center)
             .into()
@@ -53,17 +57,17 @@ pub(super) fn sidebar_social_link(
     };
     let link = button(link_contents)
         .width(Fill)
-        .style(|_, status| button::Style {
-            text_color: TEXT,
+        .style(|theme, status| button::Style {
+            text_color: theme::text(theme),
             background: Some(Background::Color(if status == button::Status::Hovered {
-                DARK_CHARCOAL
+                theme::surface_hover(theme)
             } else {
-                SURFACE
+                theme::surface(theme)
             })),
             border: Border {
-                color: BORDER,
-                width: 1.0,
-                radius: 7.into(),
+                color: theme::border(theme),
+                width: 0.7,
+                radius: 9.into(),
             },
             ..Default::default()
         })
@@ -80,21 +84,21 @@ pub(super) fn sidebar_social_link(
     }
 }
 
-pub(super) fn primary_slider_style(_: &Theme, _: slider::Status) -> slider::Style {
+pub(super) fn primary_slider_style(theme: &Theme, _: slider::Status) -> slider::Style {
     slider::Style {
         rail: slider::Rail {
             backgrounds: (
-                Background::Color(PRIMARY_WHITE),
-                Background::Color(DARK_CHARCOAL),
+                Background::Color(theme::accent(theme)),
+                Background::Color(theme::secondary(theme)),
             ),
             width: 4.0,
             border: Border::default(),
         },
         handle: slider::Handle {
             shape: slider::HandleShape::Circle { radius: 6.0 },
-            background: Background::Color(PRIMARY_WHITE),
+            background: Background::Color(theme::accent(theme)),
             border_width: 1.0,
-            border_color: PRIMARY_WHITE,
+            border_color: theme::accent(theme),
         },
     }
 }
@@ -120,11 +124,18 @@ pub(super) fn status_row<'a>(label: &'a str, value: impl Into<String>) -> Elemen
     row![
         text(label)
             .size(12)
-            .color(MUTED)
-            .width(Length::Fixed(160.0)),
-        text(value.into()).size(13).color(TEXT),
+            .font(iced::font::Font {
+                weight: iced::font::Weight::Medium,
+                ..Default::default()
+            })
+            .style(theme::text_style)
+            .width(Length::Shrink),
+        text(value.into())
+            .size(12)
+            .style(theme::muted_text_style)
+            .width(Fill),
     ]
-    .spacing(12)
+    .spacing(8)
     .width(Fill)
     .align_y(Alignment::Center)
     .into()
@@ -136,12 +147,12 @@ pub(super) fn panel<'a>(
     container(content)
         .width(Fill)
         .padding(18)
-        .style(|_| container::Style {
-            background: Some(Background::Color(SURFACE)),
+        .style(|theme| container::Style {
+            background: Some(Background::Color(theme::surface(theme))),
             border: Border {
-                color: DARK_CHARCOAL,
-                width: 1.0,
-                radius: 12.into(),
+                color: theme::border(theme),
+                width: 0.7,
+                radius: 14.into(),
             },
             ..Default::default()
         })
@@ -153,12 +164,12 @@ pub(super) fn compact_panel<'a>(
     container(content)
         .width(Fill)
         .padding(12)
-        .style(|_| container::Style {
-            background: Some(Background::Color(SURFACE)),
+        .style(|theme| container::Style {
+            background: Some(Background::Color(theme::surface(theme))),
             border: Border {
-                color: DARK_CHARCOAL,
-                width: 1.0,
-                radius: 12.into(),
+                color: theme::border(theme),
+                width: 0.7,
+                radius: 14.into(),
             },
             ..Default::default()
         })
@@ -176,14 +187,33 @@ pub(super) fn dashboard_metric(
     compact_panel(
         column![
             row![
-                text(label).size(11).color(MUTED),
+                container(text(" ").size(1))
+                    .width(7)
+                    .height(7)
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(value_color)),
+                        border: Border {
+                            color: Color::TRANSPARENT,
+                            width: 0.0,
+                            radius: 4.into(),
+                        },
+                        ..Default::default()
+                    }),
+                text(label).size(11).color(value_color),
                 iced::widget::Space::new().width(Fill),
                 fa_icon_solid::<Theme>(icon).size(13.0_f32).color(accent)
             ]
+            .spacing(7)
             .width(Fill)
             .align_y(Alignment::Center),
             row![
-                text(value).size(23).color(TEXT),
+                text(value)
+                    .size(23)
+                    .font(iced::font::Font {
+                        weight: iced::font::Weight::Semibold,
+                        ..Default::default()
+                    })
+                    .style(theme::text_style),
                 iced::widget::Space::new().width(Fill),
                 canvas(Sparkline {
                     values,
@@ -194,7 +224,6 @@ pub(super) fn dashboard_metric(
             ]
             .width(Fill)
             .align_y(Alignment::Center),
-            rule::horizontal(1),
             text(detail.to_owned()).size(10).color(value_color),
         ]
         .spacing(7),
@@ -204,14 +233,14 @@ pub(super) fn dashboard_metric(
 }
 
 pub(super) fn compact_badge(label: &'static str) -> Element<'static, Message> {
-    container(text(label).size(10).color(SOFT_WHITE))
+    container(text(label).size(10).style(theme::text_style))
         .padding([6, 10])
-        .style(|_| container::Style {
-            background: Some(Background::Color(DARK_CHARCOAL)),
+        .style(|theme| container::Style {
+            background: Some(Background::Color(theme::secondary(theme))),
             border: Border {
-                color: MUTED_GRAY,
-                width: 1.0,
-                radius: 8.into(),
+                color: theme::border(theme),
+                width: 0.6,
+                radius: 10.into(),
             },
             ..Default::default()
         })
@@ -224,18 +253,17 @@ pub(super) fn palette_swatches(color: Color) -> Element<'static, Message> {
         super::color::to_u8(color.g),
         super::color::to_u8(color.b),
     );
-    let mut swatches = column![].spacing(7);
-    for chunk in super::color::PALETTE.chunks(10) {
-        let swatch_row = row(chunk
-            .iter()
-            .map(|&(red, green, blue)| {
-                palette_button(red, green, blue, (red, green, blue) == current)
-            })
-            .collect::<Vec<_>>())
-        .spacing(7);
-        swatches = swatches.push(swatch_row);
-    }
-    swatches.into()
+    row(super::color::PALETTE
+        .iter()
+        .map(|&(red, green, blue)| {
+            palette_button(red, green, blue, (red, green, blue) == current)
+        })
+        .collect::<Vec<_>>())
+    .spacing(7)
+    .width(Fill)
+    .wrap()
+    .vertical_spacing(7)
+    .into()
 }
 
 pub(super) fn palette_button(
@@ -266,10 +294,14 @@ pub(super) fn palette_button(
             .height(15)
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
-            .style(move |_| container::Style {
+            .style(move |theme| container::Style {
                 background: Some(Background::Color(swatch)),
                 border: Border {
-                    color: if selected { PRIMARY_WHITE } else { SOFT_WHITE },
+                    color: if selected {
+                        theme::accent(theme)
+                    } else {
+                        theme::text(theme)
+                    },
                     width: if selected { 2.0 } else { 1.0 },
                     radius: 4.into(),
                 },
@@ -302,11 +334,6 @@ pub(super) fn curve_slider(
     } else {
         format!("{value}%")
     };
-    let slider_color = if enabled {
-        PRIMARY_WHITE
-    } else {
-        DARK_CHARCOAL
-    };
     let slider = slider(range, value, move |value| {
         if enabled {
             Message::SetFanCurveValue(index, value)
@@ -315,26 +342,41 @@ pub(super) fn curve_slider(
         }
     })
     .width(Fill)
-    .style(move |_, _| iced::widget::slider::Style {
-        rail: iced::widget::slider::Rail {
-            backgrounds: (
-                Background::Color(PRIMARY_WHITE),
-                Background::Color(DARK_CHARCOAL),
-            ),
-            width: 4.0,
-            border: Border::default(),
-        },
-        handle: iced::widget::slider::Handle {
-            shape: iced::widget::slider::HandleShape::Circle { radius: 6.0 },
-            background: Background::Color(slider_color),
-            border_width: 1.0,
-            border_color: slider_color,
-        },
+    .style(move |theme, _| {
+        let slider_color = if enabled {
+            theme::accent(theme)
+        } else {
+            theme::muted(theme)
+        };
+        iced::widget::slider::Style {
+            rail: iced::widget::slider::Rail {
+                backgrounds: (
+                    Background::Color(if enabled {
+                        theme::accent(theme)
+                    } else {
+                        theme::muted(theme)
+                    }),
+                    Background::Color(theme::secondary(theme)),
+                ),
+                width: 4.0,
+                border: Border::default(),
+            },
+            handle: iced::widget::slider::Handle {
+                shape: iced::widget::slider::HandleShape::Circle { radius: 6.0 },
+                background: Background::Color(slider_color),
+                border_width: 1.0,
+                border_color: if enabled {
+                    slider_color
+                } else {
+                    theme::border(theme)
+                },
+            },
+        }
     });
     let controls = row![
         text(label)
             .size(12)
-            .color(if enabled { MUTED } else { DARK_CHARCOAL })
+            .style(theme::muted_text_style)
             .width(160),
         slider
     ];
@@ -342,7 +384,13 @@ pub(super) fn curve_slider(
         .push(
             text(value_label)
                 .size(12)
-                .color(if enabled { TEXT } else { DARK_CHARCOAL })
+                .style(move |theme| iced::widget::text::Style {
+                    color: Some(if enabled {
+                        theme::text(theme)
+                    } else {
+                        theme::muted(theme)
+                    }),
+                })
                 .width(48),
         )
         .spacing(10)
@@ -350,11 +398,11 @@ pub(super) fn curve_slider(
         .into()
 }
 
-pub(super) fn panel_style(color: Color) -> container::Style {
+pub(super) fn panel_style(theme: &Theme, color: Color) -> container::Style {
     container::Style {
         background: Some(Background::Color(color)),
         border: Border {
-            color: BORDER,
+            color: theme::border(theme),
             width: 1.0,
             radius: 0.into(),
         },

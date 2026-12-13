@@ -364,18 +364,39 @@ static int acer_performance_mode_read_hw(u8 *mode)
 
 	status = acpi_evaluate_object(ec_handle, ACER_EC_ECMD, &input, &output);
 	if (ACPI_FAILURE(status)) {
+		pr_info_ratelimited("performance mode ECMD evaluation failed: ACPI status 0x%08x\n",
+				    (u32)status);
 		if (output.pointer)
 			ACPI_FREE(output.pointer);
 		return -EIO;
 	}
 
 	result = output.pointer;
-	if (!result)
+	if (!result) {
+		pr_info_ratelimited("performance mode ECMD returned no output buffer\n");
 		return -EIO;
+	}
 	/* A timed-out mailbox request returns a zero-filled buffer. */
 	if (result->type != ACPI_TYPE_BUFFER || !result->buffer.pointer ||
 	    result->buffer.length < 3 ||
 	    result->buffer.pointer[0] != ACER_EC_PERF_PROFILE_CMD) {
+		u8 reply[3] = { 0, 0, 0 };
+		size_t reply_length = 0;
+
+		if (result->type == ACPI_TYPE_BUFFER) {
+			reply_length = result->buffer.length;
+			if (result->buffer.pointer) {
+				if (reply_length > 0)
+					reply[0] = result->buffer.pointer[0];
+				if (reply_length > 1)
+					reply[1] = result->buffer.pointer[1];
+				if (reply_length > 2)
+					reply[2] = result->buffer.pointer[2];
+			}
+		}
+		pr_info_ratelimited("performance mode ECMD returned invalid reply: type=%u length=%zu data=%02x %02x %02x\n",
+				    (u32)result->type, reply_length, reply[0],
+				    reply[1], reply[2]);
 		ACPI_FREE(output.pointer);
 		return -EIO;
 	}

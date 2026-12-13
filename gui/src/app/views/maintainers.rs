@@ -3,7 +3,7 @@ use iced::{Alignment, Element};
 
 use crate::components;
 
-use super::super::theme::{MUTED, TEXT};
+use super::super::theme;
 use super::super::widgets::{panel, rounded_avatar};
 use super::super::{ControlCenter, Message};
 
@@ -19,12 +19,16 @@ impl ControlCenter {
         ]
         .spacing(5);
         if self.maintainers_loading {
-            entries = entries.push(text("Loading maintainer profiles…").size(12).color(MUTED));
+            entries = entries.push(
+                text("Loading maintainer profiles…")
+                    .size(12)
+                    .style(theme::muted_text_style),
+            );
         } else if let Some(Err(error)) = &self.maintainers {
             entries = entries.push(
                 text(format!("Could not load avatars: {error}"))
                     .size(12)
-                    .color(MUTED),
+                    .style(theme::muted_text_style),
             );
         }
 
@@ -35,10 +39,10 @@ impl ControlCenter {
                 .map(|handle| rounded_avatar(handle, 56.0, 28.0));
             let profile = button(
                 column![
-                    text(person.name.clone()).size(14).color(TEXT),
+                    text(person.name.clone()).size(14).style(theme::text_style),
                     text(format!("@{} · {}", person.github, person.role))
                         .size(12)
-                        .color(MUTED)
+                        .style(theme::muted_text_style)
                 ]
                 .spacing(5),
             )
@@ -56,6 +60,6 @@ impl ControlCenter {
             entries = entries.push(panel(card));
         }
 
-        panel(entries).into()
+        entries.into()
     }
 }

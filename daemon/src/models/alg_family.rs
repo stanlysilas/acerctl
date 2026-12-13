@@ -1,5 +1,5 @@
 use crate::animation::HardwareAnimationBackend;
-use crate::backend::{HardwareBackend, HardwareCapabilities};
+use crate::backend::{HardwareBackend, HardwareCapabilities, PerformanceModeStatus};
 use crate::ffi;
 use crate::models::flexicharger;
 use crate::models::performance;
@@ -359,6 +359,21 @@ impl HardwareBackend for AlgFamilyBackend {
 
     fn get_performance_mode(&self) -> Result<Option<u8>, String> {
         performance::read_status()
+    }
+
+    fn get_performance_mode_status(&self) -> Result<Option<PerformanceModeStatus>, String> {
+        self.get_performance_mode().map(|mode| {
+            mode.map(|id| PerformanceModeStatus {
+                id,
+                name: match id {
+                    0 => Some("Quiet".to_string()),
+                    1 => Some("Power saving".to_string()),
+                    2 => Some("Performance".to_string()),
+                    3 => Some("Entertainment".to_string()),
+                    _ => None,
+                },
+            })
+        })
     }
 
     fn set_fan_max(&self) -> Result<(), String> {

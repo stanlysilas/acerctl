@@ -3,7 +3,7 @@ use iced::{Alignment, Element, Fill};
 
 use crate::components;
 
-use super::super::theme::{MUTED, TEXT};
+use super::super::theme;
 use super::super::widgets::panel;
 use super::super::{ControlCenter, Message};
 
@@ -20,7 +20,9 @@ impl ControlCenter {
         ];
         let persistence = panel(
             column![
-                text("Restore at login").size(14).color(TEXT),
+                text("Restore at login")
+                    .size(14)
+                    .style(theme::text_style),
                 checkbox(self.persist_system_controls)
                     .label("Keep these system controls across reboots")
                     .style(components::primary_checkbox_style)
@@ -29,7 +31,7 @@ impl ControlCenter {
                     "Reapply the current camera, touchpad, and airplane mode states when you sign in."
                 )
                 .size(12)
-                .color(MUTED),
+                .style(theme::muted_text_style),
             ]
             .spacing(9),
         );
@@ -56,10 +58,10 @@ impl ControlCenter {
             let entry: Element<'_, Message> = match state {
                 Ok(active) => row![
                     column![
-                        text(label).size(13).color(TEXT),
+                        text(label).size(13).style(theme::text_style),
                         text(if *active { "Enabled" } else { "Disabled" })
                             .size(11)
-                            .color(MUTED)
+                            .style(theme::muted_text_style)
                     ]
                     .spacing(4),
                     iced::widget::Space::new().width(Fill),
@@ -73,12 +75,12 @@ impl ControlCenter {
                 .into(),
                 Err(error) => row![
                     column![
-                        text(label).size(13).color(TEXT),
-                        text(error).size(11).color(MUTED)
+                        text(label).size(13).style(theme::text_style),
+                        text(error).size(11).style(theme::muted_text_style)
                     ]
                     .spacing(4),
                     iced::widget::Space::new().width(Fill),
-                    text("Unavailable").size(11).color(MUTED),
+                    text("Unavailable").size(11).style(theme::muted_text_style),
                 ]
                 .width(Fill)
                 .align_y(Alignment::Center)
@@ -87,7 +89,7 @@ impl ControlCenter {
             content = content.push(panel(entry));
         }
 
-        column![persistence, panel(content)]
+        column![persistence, content]
             .spacing(14)
             .width(Fill)
             .into()

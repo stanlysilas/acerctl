@@ -1,13 +1,18 @@
 use crate::{about, components};
 
+use super::theme::{ColorTheme, ThemePreference};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Page {
     Dashboard,
+    Profiles,
     Cooling,
     Keyboard,
+    KeyRemapping,
     System,
     Battery,
-    Performance,
+    // Temporarily hidden; keep the page definition for later restoration.
+    // Performance,
     Settings,
     Maintainers,
 }
@@ -15,22 +20,86 @@ pub(crate) enum Page {
 impl Page {
     pub(crate) const ALL: [Self; 8] = [
         Self::Dashboard,
+        Self::Profiles,
         Self::Cooling,
         Self::Keyboard,
+        // Temporarily hidden from regular users; retain the page for later restoration.
+        // Self::KeyRemapping,
         Self::System,
         Self::Battery,
-        Self::Performance,
+        // Self::Performance,
         Self::Settings,
         Self::Maintainers,
     ];
+
+    pub(crate) fn route_key(self) -> &'static str {
+        match self {
+            Self::Dashboard => "dashboard",
+            Self::Profiles => "presets",
+            Self::Cooling => "cooling",
+            Self::Keyboard => "keyboard",
+            Self::KeyRemapping => "key-remapping",
+            Self::System => "system-controls",
+            Self::Battery => "battery",
+            Self::Settings => "settings",
+            Self::Maintainers => "maintainers",
+        }
+    }
+
+    pub(crate) fn from_route_key(key: &str) -> Option<Self> {
+        Some(match key {
+            "dashboard" => Self::Dashboard,
+            "presets" => Self::Profiles,
+            "cooling" => Self::Cooling,
+            "keyboard" => Self::Keyboard,
+            "key-remapping" => Self::KeyRemapping,
+            "system-controls" => Self::System,
+            "battery" => Self::Battery,
+            "settings" => Self::Settings,
+            "maintainers" => Self::Maintainers,
+            _ => return None,
+        })
+    }
+
+    pub(crate) const fn route_code(self) -> u8 {
+        match self {
+            Self::Dashboard => 1,
+            Self::Profiles => 2,
+            Self::Cooling => 3,
+            Self::Keyboard => 4,
+            Self::KeyRemapping => 5,
+            Self::System => 6,
+            Self::Battery => 7,
+            Self::Settings => 8,
+            Self::Maintainers => 9,
+        }
+    }
+
+    pub(crate) fn from_route_code(code: u8) -> Option<Self> {
+        Some(match code {
+            1 => Self::Dashboard,
+            2 => Self::Profiles,
+            3 => Self::Cooling,
+            4 => Self::Keyboard,
+            5 => Self::KeyRemapping,
+            6 => Self::System,
+            7 => Self::Battery,
+            8 => Self::Settings,
+            9 => Self::Maintainers,
+            _ => return None,
+        })
+    }
+
     pub(crate) fn title(self) -> &'static str {
         match self {
             Self::Dashboard => "Dashboard",
+            Self::Profiles => "Presets",
             Self::Cooling => "Cooling",
-            Self::Keyboard => "Keyboard RGB",
-            Self::System => "System Controls",
+            Self::Keyboard => "Keyboard lighting",
+            Self::KeyRemapping => "Key remapping",
+            Self::System => "System controls",
             Self::Battery => "Battery",
-            Self::Performance => "Performance",
+            // Self::Performance => "Performance",
             Self::Settings => "Settings",
             Self::Maintainers => "Maintainers",
         }
@@ -38,11 +107,13 @@ impl Page {
     pub(super) fn icon(self) -> &'static str {
         match self {
             Self::Dashboard => "gauge-high",
+            Self::Profiles => "layer-group",
             Self::Cooling => "fan",
             Self::Keyboard => "keyboard",
+            Self::KeyRemapping => "keyboard",
             Self::System => "sliders",
             Self::Battery => "battery-half",
-            Self::Performance => "chart-line",
+            // Self::Performance => "chart-line",
             Self::Settings => "gear",
             Self::Maintainers => "users",
         }
@@ -50,11 +121,13 @@ impl Page {
     pub(super) fn description(self) -> &'static str {
         match self {
             Self::Dashboard => "Hardware status and device overview",
+            Self::Profiles => "Save and restore AcerCtl settings together",
             Self::Cooling => "Fan control and thermal telemetry",
             Self::Keyboard => "Backlight color, effects, and inactivity behavior",
+            Self::KeyRemapping => "Generic software mappings for the built-in keyboard",
             Self::System => "Camera, touchpad, and wireless controls",
             Self::Settings => "Application preferences and system information",
-            Self::Performance => "System performance controls",
+            // Self::Performance => "Current device performance mode",
             Self::Battery => "Battery care and charging options",
             Self::Maintainers => "People maintaining AcerCtl",
         }
@@ -65,6 +138,14 @@ impl Page {
 pub(crate) enum TimeoutChoice {
     Off,
     Seconds(u32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SettingsTab {
+    General,
+    Updates,
+    Appearance,
+    Notifications,
 }
 impl TimeoutChoice {
     pub(super) fn seconds(self) -> u32 {
@@ -86,6 +167,15 @@ impl std::fmt::Display for TimeoutChoice {
 #[derive(Debug, Clone)]
 pub(crate) enum Message {
     Navigate(Page),
+    SetSettingsTab(SettingsTab),
+    SetThemePreference(ThemePreference),
+    SetColorTheme(ColorTheme),
+    #[allow(dead_code)] // Temporarily unused while the app icon selector is hidden.
+    SetAppIcon(crate::app_icon::AppIcon),
+    SetNotificationEnabled(crate::notifications::Kind, bool),
+    TestNotification(crate::notifications::Kind),
+    SetCpuNotificationThreshold(u8),
+    SetGpuNotificationThreshold(u8),
     MaintainersLoaded(Result<Vec<crate::maintainers::Maintainer>, String>),
     SetFanMode(components::FanMode),
     SetFanCurveValue(usize, u8),
@@ -93,12 +183,33 @@ pub(crate) enum Message {
     ResetFanCurve,
     SetAnimation(components::AnimationMode),
     StartDisplaySync,
+    DisplaySyncSaturationChanged(i16),
+    ResetDisplaySyncSaturation,
+    RainbowSpeedOffsetChanged(i16),
+    ResetRainbowSpeedOffset,
+    PresetNameChanged(String),
+    SavePreset,
+    SelectPreset(String),
+    ApplyPreset,
+    SetPresetSaveSection(crate::app_profiles::PresetSection, bool),
+    SelectBuiltInPreset(crate::app_profiles::BuiltInPreset),
+    SetBuiltInPresetSection(crate::app_profiles::PresetSection, bool),
+    ApplyBuiltInPreset(crate::app_profiles::BuiltInPreset),
+    DeletePreset,
     BrightnessChanged(u8),
     RedChanged(u8),
     GreenChanged(u8),
     BlueChanged(u8),
     HexColorChanged(String),
     TimeoutChanged(TimeoutChoice),
+    KeepOffAfterTimeoutChanged(bool),
+    KeyRemapSourceChanged(crate::keyboard_remap::KeyChoice),
+    KeyRemapTargetChanged(String),
+    KeyRemapDisableChanged(bool),
+    TestKeyRemap,
+    ConfirmKeyRemap,
+    StopKeyRemap,
+    RefreshKeyRemap,
     MinimizeToTrayChanged(bool),
     RefreshStatus,
     RefreshBattery,
@@ -106,18 +217,21 @@ pub(crate) enum Message {
     BatteryStartChanged(u8),
     BatteryStopChanged(u8),
     ApplyBatteryLimits,
-    RefreshPerformance,
+    // Temporarily hidden with the page; keep this message for later restoration.
+    // RefreshPerformance,
     RefreshSystemControls,
     ToggleSystemControl(String),
     PersistSystemControlsChanged(bool),
     CopyInstallationId,
+    CopyDiagnosticReport,
     CheckUpdates,
     LatestRelease(Result<about::LatestRelease, String>),
+    RefreshReleaseNotes,
+    InstalledRelease(Result<about::LatestRelease, String>),
     Tick,
     TelemetryResult(Result<(), String>),
     SidebarAnimationTick,
     NoticeAnimationTick,
-    UpdateNoticeAnimationTick,
     DismissNotice,
     ToggleSidebar,
     CloseRequested(iced::window::Id),

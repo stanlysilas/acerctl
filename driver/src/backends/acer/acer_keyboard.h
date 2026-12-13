@@ -93,6 +93,7 @@ static struct key_entry acer_keymap[] = {
 	{ KE_KEY,	0xffff,				{ KEY_F6 } },
 	{ KE_KEY,	0xffff,				{ KEY_LEFTALT } },
 	{ KE_KEY,	0xffff,				{ KEY_LEFTMETA } },
+	{ KE_KEY,	0xfffe,				{ KEY_PROG1 } },
 
 	{ KE_END, 0 }
 };
@@ -262,6 +263,9 @@ static const char *acer_hotkey_action(u32 event)
 	case ACER_EVENT_KB_LEDS_TOGGLE2:
 		return "keyboard backlight toggle";
 	case ACER_EVENT_KB_LEDS_CYCLE_MODE:
+		if (dmi_match(DMI_SYS_VENDOR, "Acer") &&
+		    dmi_match(DMI_PRODUCT_NAME, "Acer ALG AL15G-53"))
+			return "AcerCtl application launcher (KEY_PROG1)";
 		return "keyboard lighting mode cycle (reports Meta+Alt+F6)";
 	case ACER_EVENT_KB_LEDS_CYCLE_BRIGHTNESS:
 		return "keyboard brightness cycle";
@@ -287,10 +291,24 @@ static const char *acer_hotkey_action(u32 event)
 static void acer_keyboard_event_callb(u32 event)
 {
 	u32 key_event = event;
+	struct input_dev *input;
 
 	ACER_INFO("hotkey callback: code=0x%04x action=%s\n", key_event,
 		  acer_hotkey_action(key_event));
 	ACER_DEBUG("Acer event: %0#6x\n", event);
+
+	if (key_event == ACER_EVENT_KB_LEDS_CYCLE_MODE &&
+	    dmi_match(DMI_SYS_VENDOR, "Acer") &&
+	    dmi_match(DMI_PRODUCT_NAME, "Acer ALG AL15G-53")) {
+		input = current_driver ? current_driver->input_device : NULL;
+		if (input) {
+			input_report_key(input, KEY_PROG1, 1);
+			input_sync(input);
+			input_report_key(input, KEY_PROG1, 0);
+			input_sync(input);
+		}
+		return;
+	}
 
 	switch (key_event) {
 		case ACER_EVENT_KB_LEDS_CYCLE_MODE:

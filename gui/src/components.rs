@@ -4,12 +4,13 @@ use iced::widget::{button, checkbox, container, pick_list, row};
 use iced::{Alignment, Background, Border, Color, Element, Fill, Length, Theme};
 use iced_font_awesome::fa_icon_solid;
 
-use crate::app::Message;
+use crate::app::{Message, theme};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FanMode {
     Auto,
     Max,
+    AcerCtl,
     Custom,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,41 +21,34 @@ pub enum AnimationMode {
 }
 
 /// Typography scale shared by every page. Keep new text inside these roles.
-pub const TITLE_SIZE: f32 = 14.0;
+pub const TITLE_SIZE: f32 = 15.0;
 pub const FIELD_SIZE: f32 = 13.0;
 pub const BODY_SIZE: f32 = 12.0;
 pub const CAPTION_SIZE: f32 = 11.0;
 
 pub fn section_title<'a>(label: &'a str) -> iced::widget::Text<'a, Theme> {
-    text(label).size(TITLE_SIZE).color(TEXT)
+    text(label)
+        .size(TITLE_SIZE)
+        .font(Font {
+            weight: Weight::Semibold,
+            ..Font::default()
+        })
+        .style(theme::text_style)
 }
 
 pub fn field_label<'a>(label: &'a str) -> iced::widget::Text<'a, Theme> {
-    text(label).size(FIELD_SIZE).color(TEXT)
+    text(label).size(FIELD_SIZE).style(theme::text_style)
 }
 
 pub fn section_hint<'a>(label: &'a str) -> iced::widget::Text<'a, Theme> {
-    text(label).size(BODY_SIZE).color(MUTED)
+    text(label).size(BODY_SIZE).style(theme::muted_text_style)
 }
 
 pub fn caption<'a>(label: &'a str) -> iced::widget::Text<'a, Theme> {
-    text(label).size(CAPTION_SIZE).color(MUTED)
+    text(label)
+        .size(CAPTION_SIZE)
+        .style(theme::muted_text_style)
 }
-
-pub const PRIMARY_WHITE: Color = Color::from_rgb(0.985, 0.985, 0.985);
-pub const DARK_CHARCOAL: Color = Color::from_rgb(0.180, 0.180, 0.180);
-pub const MUTED_GRAY: Color = Color::from_rgb(0.565, 0.565, 0.565);
-pub const SILVER_GRAY: Color = Color::from_rgb(0.750, 0.750, 0.750);
-pub const SOFT_WHITE: Color = Color::from_rgb(0.900, 0.900, 0.900);
-
-const ACCENT: Color = PRIMARY_WHITE;
-const ACCENT_FOREGROUND: Color = Color::from_rgb(0.059, 0.059, 0.059);
-const SURFACE: Color = Color::from_rgb(0.086, 0.086, 0.086);
-const SURFACE_HOVER: Color = Color::from_rgb(0.145, 0.145, 0.145);
-const BORDER: Color = Color::from_rgb(0.180, 0.180, 0.180);
-const TEXT: Color = Color::from_rgb(0.953, 0.953, 0.953);
-const MUTED: Color = Color::from_rgb(0.565, 0.565, 0.565);
-const TRANSPARENT: Color = Color::from_rgba(0.0, 0.0, 0.0, 0.0);
 
 pub fn sidebar_button(
     icon_name: &'static str,
@@ -63,7 +57,6 @@ pub fn sidebar_button(
     collapsed: bool,
     message: Message,
 ) -> Element<'static, Message> {
-    let label_color = if selected { ACCENT_FOREGROUND } else { MUTED };
     let regular_font = Font {
         family: iced::font::Family::Name("DM Sans"),
         weight: Weight::Normal,
@@ -80,7 +73,13 @@ pub fn sidebar_button(
         container(
             fa_icon_solid::<Theme>(icon_name)
                 .size(16.0_f32)
-                .color(label_color),
+                .style(move |theme| iced::widget::text::Style {
+                    color: Some(if selected {
+                        theme::accent_foreground(theme)
+                    } else {
+                        theme::muted(theme)
+                    }),
+                }),
         )
         .width(Fill)
         .center_x(Fill)
@@ -91,11 +90,23 @@ pub fn sidebar_button(
             row![
                 fa_icon_solid::<Theme>(icon_name)
                     .size(15.0_f32)
-                    .color(label_color),
+                    .style(move |theme| iced::widget::text::Style {
+                        color: Some(if selected {
+                            theme::accent_foreground(theme)
+                        } else {
+                            theme::muted(theme)
+                        }),
+                    }),
                 text(label)
                     .size(14)
                     .font(if selected { bold_font } else { regular_font })
-                    .color(label_color),
+                    .style(move |theme| iced::widget::text::Style {
+                        color: Some(if selected {
+                            theme::accent_foreground(theme)
+                        } else {
+                            theme::muted(theme)
+                        }),
+                    }),
             ]
             .spacing(10)
             .align_y(Alignment::Center),
@@ -107,7 +118,7 @@ pub fn sidebar_button(
     let button = button(contents)
         .width(Fill)
         .padding([8, 10])
-        .style(move |_, status| button_style(selected, collapsed, status))
+        .style(move |theme, status| sidebar_button_style(theme, selected, collapsed, status))
         .on_press(message);
     if collapsed {
         iced::widget::tooltip(
@@ -134,33 +145,59 @@ pub fn choice_button(
     )
     .width(Length::Fixed(104.0))
     .padding([9, 0])
-    .style(move |_, status| button_style(selected, false, status))
+    .style(move |theme, status| button_style(theme, selected, false, status))
     .on_press(message)
     .into()
 }
 
-fn compact_action_style(_: &Theme, status: button::Status) -> button::Style {
+pub fn rounded_text_input_style(
+    theme: &Theme,
+    status: iced::widget::text_input::Status,
+) -> iced::widget::text_input::Style {
+    let (border_color, border_width) = match status {
+        iced::widget::text_input::Status::Focused { .. } => (theme::accent(theme), 1.5),
+        iced::widget::text_input::Status::Hovered => (theme::border(theme), 0.8),
+        iced::widget::text_input::Status::Active | iced::widget::text_input::Status::Disabled => {
+            (theme::border(theme), 0.8)
+        }
+    };
+
+    iced::widget::text_input::Style {
+        background: Background::Color(theme::surface(theme)),
+        border: Border {
+            color: border_color,
+            width: border_width,
+            radius: 10.into(),
+        },
+        icon: theme::muted(theme),
+        placeholder: theme::muted(theme),
+        value: theme::text(theme),
+        selection: theme::accent(theme),
+    }
+}
+
+fn compact_action_style(theme: &Theme, status: button::Status) -> button::Style {
     let disabled = status == button::Status::Disabled;
     let hovered = status == button::Status::Hovered;
     button::Style {
         text_color: if disabled {
-            MUTED
+            theme::muted(theme)
         } else if hovered {
-            ACCENT_FOREGROUND
+            theme::accent_foreground(theme)
         } else {
-            TEXT
+            theme::text(theme)
         },
         background: Some(Background::Color(if disabled {
-            SURFACE
+            theme::surface(theme)
         } else if hovered {
-            PRIMARY_WHITE
+            theme::accent(theme)
         } else {
-            SURFACE_HOVER
+            theme::surface_hover(theme)
         })),
         border: Border {
-            color: if disabled { BORDER } else { DARK_CHARCOAL },
-            width: 1.0,
-            radius: 8.into(),
+            color: theme::border(theme),
+            width: 0.7,
+            radius: 10.into(),
         },
         ..Default::default()
     }
@@ -177,41 +214,51 @@ pub fn compact_action_button<'a>(
         .into()
 }
 
-pub fn compact_pick_list_style(_: &Theme, status: pick_list::Status) -> pick_list::Style {
+pub fn compact_pick_list_style(theme: &Theme, status: pick_list::Status) -> pick_list::Style {
     let (text_color, background, border_color, handle_color) = match status {
-        pick_list::Status::Active => (TEXT, SURFACE_HOVER, DARK_CHARCOAL, MUTED),
-        pick_list::Status::Hovered => (
-            ACCENT_FOREGROUND,
-            PRIMARY_WHITE,
-            PRIMARY_WHITE,
-            ACCENT_FOREGROUND,
+        pick_list::Status::Active => (
+            theme::text(theme),
+            theme::surface_hover(theme),
+            theme::border(theme),
+            theme::muted(theme),
         ),
-        pick_list::Status::Opened { .. } => (TEXT, SURFACE, BORDER, MUTED),
+        pick_list::Status::Hovered => (
+            theme::accent_foreground(theme),
+            theme::accent(theme),
+            theme::accent(theme),
+            theme::accent_foreground(theme),
+        ),
+        pick_list::Status::Opened { .. } => (
+            theme::text(theme),
+            theme::surface(theme),
+            theme::border(theme),
+            theme::muted(theme),
+        ),
     };
     pick_list::Style {
         text_color,
-        placeholder_color: MUTED,
+        placeholder_color: theme::muted(theme),
         handle_color,
         background: Background::Color(background),
         border: Border {
             color: border_color,
-            width: 1.0,
-            radius: 8.into(),
+            width: 0.7,
+            radius: 10.into(),
         },
     }
 }
 
-pub fn compact_pick_list_menu_style(_: &Theme) -> iced::overlay::menu::Style {
+pub fn compact_pick_list_menu_style(theme: &Theme) -> iced::overlay::menu::Style {
     iced::overlay::menu::Style {
-        background: Background::Color(SURFACE),
+        background: Background::Color(theme::surface(theme)),
         border: Border {
-            color: BORDER,
+            color: theme::border(theme),
             width: 1.0,
             radius: 8.into(),
         },
-        text_color: TEXT,
-        selected_text_color: ACCENT_FOREGROUND,
-        selected_background: Background::Color(PRIMARY_WHITE),
+        text_color: theme::text(theme),
+        selected_text_color: theme::accent_foreground(theme),
+        selected_background: Background::Color(theme::accent(theme)),
         shadow: iced::Shadow {
             color: Color::from_rgba(0.0, 0.0, 0.0, 0.35),
             offset: iced::Vector::new(0.0, 4.0),
@@ -239,100 +286,151 @@ pub fn compact_action_icon_button(
     .into()
 }
 
-pub fn primary_checkbox_style(_: &Theme, status: checkbox::Status) -> checkbox::Style {
+pub fn primary_checkbox_style(theme: &Theme, status: checkbox::Status) -> checkbox::Style {
     let (checked, hovered, disabled) = match status {
         checkbox::Status::Active { is_checked } => (is_checked, false, false),
         checkbox::Status::Hovered { is_checked } => (is_checked, true, false),
         checkbox::Status::Disabled { is_checked } => (is_checked, false, true),
     };
-    let accent = if disabled { MUTED } else { PRIMARY_WHITE };
+    let accent = if disabled {
+        theme::muted(theme)
+    } else {
+        theme::accent(theme)
+    };
     checkbox::Style {
         background: if checked {
             Background::Color(accent)
         } else if hovered {
-            Background::Color(SURFACE_HOVER)
+            Background::Color(theme::surface_hover(theme))
         } else {
             Background::Color(Color::TRANSPARENT)
         },
-        icon_color: ACCENT_FOREGROUND,
+        icon_color: theme::accent_foreground(theme),
         border: Border {
             color: if checked {
                 accent
             } else if hovered || disabled {
                 accent
             } else {
-                BORDER
+                theme::border(theme)
             },
             width: 1.0,
             radius: 4.into(),
         },
-        text_color: Some(if disabled { MUTED } else { TEXT }),
+        text_color: Some(if disabled {
+            theme::muted(theme)
+        } else {
+            theme::text(theme)
+        }),
     }
 }
 
 pub(crate) fn tooltip_label(label: &'static str) -> Element<'static, Message> {
-    container(text(label).size(12).color(TEXT))
+    container(text(label).size(12).style(theme::text_style))
         .padding([7, 10])
-        .style(|_| container::Style {
-            background: Some(Background::Color(SURFACE)),
+        .style(|theme| container::Style {
+            background: Some(Background::Color(theme::surface(theme))),
             border: Border {
-                color: DARK_CHARCOAL,
-                width: 1.0,
-                radius: 7.into(),
+                color: theme::border(theme),
+                width: 0.7,
+                radius: 9.into(),
             },
             ..Default::default()
         })
         .into()
 }
 
-fn button_style(selected: bool, collapsed: bool, status: button::Status) -> button::Style {
+fn button_style(
+    theme: &Theme,
+    selected: bool,
+    collapsed: bool,
+    status: button::Status,
+) -> button::Style {
     let (background, border_color, border_width) = if collapsed {
         let fill = if selected {
-            PRIMARY_WHITE
+            theme::accent(theme)
         } else if status == button::Status::Hovered {
-            SURFACE_HOVER
+            theme::surface_hover(theme)
         } else {
-            TRANSPARENT
+            Color::TRANSPARENT
         };
-        (fill, TRANSPARENT, 0.0)
+        (fill, Color::TRANSPARENT, 0.0)
     } else {
         match status {
-            button::Status::Hovered if !selected => (SURFACE_HOVER, DARK_CHARCOAL, 0.0),
-            _ if selected => (PRIMARY_WHITE, PRIMARY_WHITE, 0.0),
-            _ => (TRANSPARENT, TRANSPARENT, 0.0),
+            button::Status::Hovered if !selected => {
+                (theme::surface_hover(theme), theme::border(theme), 0.0)
+            }
+            _ if selected => (theme::accent(theme), theme::accent(theme), 0.0),
+            _ => (Color::TRANSPARENT, Color::TRANSPARENT, 0.0),
         }
     };
+    let background = if selected && !collapsed {
+        theme::selection_background(theme)
+    } else {
+        Background::Color(background)
+    };
     button::Style {
-        text_color: if selected { ACCENT_FOREGROUND } else { TEXT },
-        background: Some(Background::Color(background)),
+        text_color: if selected {
+            theme::selection_foreground(theme)
+        } else {
+            theme::text(theme)
+        },
+        background: Some(background),
         border: Border {
             color: border_color,
             width: border_width,
-            radius: 7.into(),
+            radius: 9.into(),
         },
         ..Default::default()
     }
 }
 
-pub fn update_notice(version: &str, release_url: String) -> Element<'static, Message> {
+fn sidebar_button_style(
+    theme: &Theme,
+    selected: bool,
+    collapsed: bool,
+    status: button::Status,
+) -> button::Style {
+    let mut style = button_style(theme, selected, collapsed, status);
+    if !selected && status == button::Status::Hovered {
+        style.background = Some(Background::Color(theme::secondary(theme)));
+        style.border = Border {
+            color: theme::border(theme),
+            width: 0.7,
+            radius: 9.into(),
+        };
+    }
+    style
+}
+
+pub fn notice(message: &str, succeeded: bool) -> Element<'static, Message> {
     container(
         row![
-            text(format!("AcerCtl {version} is available."))
+            text(message.to_owned())
                 .size(12)
-                .color(ACCENT)
+                .style(move |theme: &Theme| {
+                    let dark = theme.extended_palette().is_dark;
+                    let color = match (succeeded, dark) {
+                        (true, true) => Color::from_rgb8(74, 222, 128),
+                        (true, false) => Color::from_rgb8(21, 128, 61),
+                        (false, true) => Color::from_rgb8(248, 113, 113),
+                        (false, false) => Color::from_rgb8(220, 38, 38),
+                    };
+                    iced::widget::text::Style { color: Some(color) }
+                })
                 .width(Fill),
             button(
-                fa_icon_solid::<Theme>("download")
+                fa_icon_solid::<Theme>("xmark")
                     .size(12.0_f32)
-                    .color(MUTED)
+                    .style(theme::muted_text_style)
             )
             .padding(6)
-            .style(|_, status| button::Style {
-                text_color: TEXT,
+            .style(|theme, status| button::Style {
+                text_color: theme::text(theme),
                 background: Some(Background::Color(if status == button::Status::Hovered {
-                    SURFACE_HOVER
+                    theme::surface_hover(theme)
                 } else {
-                    TRANSPARENT
+                    Color::TRANSPARENT
                 })),
                 border: Border {
                     radius: 6.into(),
@@ -340,56 +438,17 @@ pub fn update_notice(version: &str, release_url: String) -> Element<'static, Mes
                 },
                 ..Default::default()
             })
-            .on_press(Message::OpenRelease(release_url))
+            .on_press(Message::DismissNotice)
         ]
         .spacing(10)
         .align_y(Alignment::Center),
     )
     .width(Length::Fixed(340.0))
     .padding([10, 12])
-    .style(|_| container::Style {
-        background: Some(Background::Color(SURFACE)),
+    .style(|theme| container::Style {
+        background: Some(Background::Color(theme::surface(theme))),
         border: Border {
-            color: BORDER,
-            width: 1.0,
-            radius: 9.into(),
-        },
-        ..Default::default()
-    })
-    .into()
-}
-
-pub fn notice(message: &str, succeeded: bool) -> Element<'static, Message> {
-    let color = if succeeded { ACCENT } else { MUTED };
-    container(
-        row![
-            text(message.to_owned()).size(12).color(color).width(Fill),
-            button(fa_icon_solid::<Theme>("xmark").size(12.0_f32).color(MUTED))
-                .padding(6)
-                .style(|_, status| button::Style {
-                    text_color: TEXT,
-                    background: Some(Background::Color(if status == button::Status::Hovered {
-                        SURFACE_HOVER
-                    } else {
-                        TRANSPARENT
-                    })),
-                    border: Border {
-                        radius: 6.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                })
-                .on_press(Message::DismissNotice)
-        ]
-        .spacing(10)
-        .align_y(Alignment::Center),
-    )
-    .width(Length::Fixed(340.0))
-    .padding([10, 12])
-    .style(|_| container::Style {
-        background: Some(Background::Color(SURFACE)),
-        border: Border {
-            color: BORDER,
+            color: theme::border(theme),
             width: 1.0,
             radius: 9.into(),
         },

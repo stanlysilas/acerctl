@@ -1,57 +1,94 @@
 # AcerCtl
 
-Modern Linux control center for supported Acer gaming laptops. Visit the
-[AcerCtl website](https://acerctl.vercel.app) for project information and
-community links.
+AcerCtl is an open-source Linux control center for Acer gaming laptops, built
+with Rust. It brings keyboard RGB lighting, CPU and GPU fan control, live
+temperature and fan monitoring, battery charging limits, system controls, and
+local presets into one desktop application. The native interface supports X11
+and Wayland and talks to the AcerCtl system service over D-Bus. Hardware
+features depend on the laptop model, BIOS, driver, and desktop session.
+
+Visit the [AcerCtl website](https://acerctl.vercel.app) for project information
+and community links.
 
 ## Features
 
-- Native Rust interface built with iced (X11 and Wayland)
-- Dashboard
-- FlexiCharger charging windows and firmware battery status
-- Read-only Performance profile status where supported
-- System Controls for camera, touchpad, and airplane mode
-- Optional restore-at-login for system controls
-- Keyboard RGB control with display color sync
-- Live keyboard preview
-- Maintainers page with locally cached GitHub avatars
-- System D-Bus daemon
-- DKMS kernel driver
-- Live fan monitoring
-- Temperature-driven custom CPU and GPU fan curves
-- Keyboard and system-control state restoration after login or reboot
-- Early keyboard lighting restoration through initramfs integration
-- System and kernel-driver status
-- Installation counter with a displayed installation ID
-- Manual GitHub release checks from Settings
-- Automatic installation
+- [Dashboard](docs/dashboard.md): live CPU and GPU temperatures, fan speeds,
+  recent readings, active keyboard lighting, and the last applied preset.
+- [Cooling and fan control](docs/cooling.md): firmware Automatic and Max
+  modes, AcerCtl's balanced software curve, editable CPU/GPU fan curves, and
+  live thermal telemetry.
+- [Keyboard RGB lighting](docs/keyboard-lighting.md): keyboard color,
+  brightness, breathing and rainbow effects, display color sync, and
+  inactivity behavior.
+- [Local presets](docs/presets.md): save and apply groups of cooling,
+  keyboard, system, charging, and app settings together.
+- [Battery monitoring and FlexiCharger](docs/battery.md): Linux battery
+  telemetry and firmware-reported charging thresholds.
+- [System controls](docs/system-controls.md): camera, touchpad, airplane mode,
+  and optional restore-at-login behavior where a supported control path exists.
+- [Settings](docs/settings.md): appearance and color themes, notifications,
+  update checks, version-matched release notes, window behavior, system
+  status, and project links.
+- [Maintainers](docs/maintainers.md): project contributor profiles and links.
+- Native Rust desktop application, system D-Bus service, and DKMS kernel
+  driver, with X11 and Wayland session support.
+<!-- - [Performance profile status](docs/performance.md) is read-only and currently
+  hidden while model-specific firmware readback is investigated.
+- [Key remapping](docs/key-remapping.md) is a generic Linux software feature,
+  not Acer firmware FlexiKey support, and is hidden from the regular sidebar. -->
+
+See the [AcerCtl documentation index](docs/index.md) for the full app guide and
+notes on feature availability and hardware limits.
+
+## Screenshots and theme preview
+
+The screenshots below show AcerCtl's Vice City color theme. The animated
+preview shows the Appearance settings; select it to open the original video.
+
+[![Animated preview of AcerCtl's Vice City theme in Settings](docs/screenshots/settings-appearance-preview.gif)](docs/screenshots/settings-appearance.mp4)
+
+[Open the original 24-second theme video](docs/screenshots/settings-appearance.mp4).
+
+| [Dashboard](docs/dashboard.md) | [Cooling](docs/cooling.md) |
+| --- | --- |
+| ![AcerCtl Linux dashboard with CPU and GPU temperatures, fan speeds, and keyboard lighting](docs/screenshots/dashboard.png) | ![AcerCtl cooling page with AcerCtl, Automatic, Max, and Custom fan modes](docs/screenshots/cooling-fan-modes.png) |
+| [Custom fan curve](docs/cooling.md) | [Keyboard lighting](docs/keyboard-lighting.md) |
+| ![Editable AcerCtl CPU and GPU fan curve with temperature and duty controls](docs/screenshots/cooling-custom-fan-curve.png) | ![AcerCtl keyboard RGB lighting and effect controls](docs/screenshots/keyboard-lighting.png) |
+| [Presets](docs/presets.md) | [System controls](docs/system-controls.md) |
+| ![AcerCtl local presets for cooling, keyboard lighting, battery, and system settings](docs/screenshots/presets.png) | ![AcerCtl camera, touchpad, and airplane mode controls](docs/screenshots/system-controls.png) |
+| [Battery and FlexiCharger](docs/battery.md) | [Settings and notifications](docs/settings.md) |
+| ![AcerCtl battery status and firmware charging limits](docs/screenshots/battery.png) | ![AcerCtl notification settings for background failures, temperature, and releases](docs/screenshots/settings-notifications.png) |
+| [System status and updates](docs/settings.md) | [Maintainers](docs/maintainers.md) |
+| ![AcerCtl system status report and software update settings](docs/screenshots/settings-system-status-updates.png) | ![AcerCtl project maintainers page](docs/screenshots/maintainers.png) |
 
 ## Supported Hardware
 
-Currently tested on
+The verified device in the current hardware notes is the Acer ALG AL15G-53
+running BIOS 1.07.01TACI1. Live checks confirm its firmware Automatic and Max
+fan-control paths. The AcerCtl and Custom software curves are implemented, but
+their real temperature, RPM, and noise response still needs laptop testing.
+The Acer ALG AL15G-52 shares the ALG-family backend, but has not been separately
+verified on physical hardware; its FlexiCharger write path also needs a device
+check. Other Clevo-based Acer gaming laptops are untested. See the
+[Cooling guide](docs/cooling.md), [Battery guide](docs/battery.md), and
+[planned feature notes](Documents/planned-acerctl.md) for current evidence.
 
-- Acer ALG AL15G-53
-- Acer ALG AL15G-52
+FlexiCharger uses the firmware-reported charging percentages, rejects values
+the firmware does not offer, and reads the selected limits back after applying
+them. Use **Refresh** to reread limits after changing them in BIOS. See the
+[Battery guide](docs/battery.md) for controls and limitations.
 
-The ALG AL15G-52 and AL15G-53 use one shared ALG-family backend. Other
-Clevo-based Acer laptops may work but are currently untested. The Battery page
-applies charging windows through the firmware's own FlexiCharger command. It
-offers only the start and stop percentages the firmware reports, rejects
-windows the firmware does not offer, and reads the setting back after applying
-it. Use **Refresh** to reread it after changing it in BIOS. The write path
-follows the AL15G-52 FlexiCharger implementation; it has not been exercised on
-physical hardware in this repository, so confirm the result on your model.
-Performance profile readback is currently limited to the
-verified AL15G-53 firmware path; other hardware may show the last profile set by
-AcerCtl or report it unavailable.
+The Performance status page is read-only and currently hidden while
+AL15G-53 firmware readback is investigated. A cached profile is not proof of
+the live firmware state; read the [Performance status notes](docs/performance.md)
+before treating a displayed value as confirmed.
 
-System Controls uses Acer EC switches for camera and touchpad when
-`/dev/acer_io` is available. Without those hardware switches, camera privacy
-and touchpad settings use GNOME's `gsettings` schemas, so those fallbacks are
-GNOME-specific and may be unavailable on KDE or other desktops. Airplane mode
-uses the kernel `rfkill` interface on all desktops, with GNOME's radio service
-only as a fallback when direct access is denied. Fn-key state changes are
-reflected when the desktop or EC exposes them.
+System Controls uses the laptop's Acer EC switches for camera and touchpad and
+the Linux kernel `rfkill` interface for airplane mode. A control is shown as
+unavailable when the device or required permission is absent; AcerCtl does not
+depend on desktop settings APIs for these controls. Fn-key state changes are
+reflected when the device reports them. See the
+[System controls guide](docs/system-controls.md).
 
 The graphical application does not require GTK or Libadwaita. It uses the
 system's X11 or Wayland session and communicates with the existing system
@@ -154,37 +191,75 @@ the daemon restores the saved color and brightness. Rebuilding the initramfs is
 best-effort during installation; if a package hook reports a failure, install
 matching kernel headers and rebuild the initramfs for the running kernel.
 
-The application version and device status are available in **Settings**. Use
-**Check for updates** to query the latest published GitHub release; the app
-provides a release link and leaves downloading and installation to you.
+Settings includes **General**, **Updates**, **Appearance**, and
+**Notifications** tabs. The **Updates** tab checks for the latest GitHub
+release and shows **What's new?** from the release tag matching the installed
+version. Use **Check for updates** to check manually; AcerCtl provides the
+release link and leaves downloading and installation to you. The
+**Notifications** tab can enable daily background checks with one desktop
+notification for each release. See the [Settings guide](docs/settings.md) for
+update, notification, and system-status details.
+
+The **Appearance** tab lets you choose Dark, Light, or System appearance and
+the Default, Blue, or Vice City accent theme. Icon selection is currently
+hidden. In the **Notifications** tab, each alert setting has a **Test** button.
+
+The **Presets** page saves named AcerCtl setups locally and applies their
+available settings through supported hardware, kernel, and app interfaces. A
+preset can include fan mode and curve values, keyboard RGB and effects, camera,
+touchpad and wireless states, FlexiCharger limits, appearance, and keyboard
+inactivity behavior. Hardware settings that cannot be read when a preset is
+saved are omitted. Performance Mode remains read-only and is not changed by a
+preset. Existing keyboard-lighting profiles are carried into the Presets page
+on first launch. The page also includes Everyday, Gaming, Battery Care, and
+Custom Cooling starter presets. Each built-in preset has checkboxes for its
+setting groups; unchecked groups retain their current values. Built-ins leave
+system controls, app preferences, and Performance Mode unchanged.
+See the [Presets guide](docs/presets.md) for the available groups and starter
+settings.
 
 Keyboard color, brightness, breathing animation, and the selected fan mode are
 restored by the system daemon after it starts. The keyboard inactivity timeout
 is saved per user. When enabled, a small background process starts in the
-system tray at desktop login; choosing **Off** removes that login startup
-entry. The **Minimize to system tray when closing the window** option is
+system tray at desktop login; desktop notifications can also start this service
+without showing a tray icon. Notifications use the standard Freedesktop
+Desktop Notifications D-Bus API, so AcerCtl does not depend on GNOME, KDE, or a
+particular distribution. The desktop notification service controls their
+appearance and history; notifications are unavailable when the graphical
+session has no notification service. The Notifications tab can enable alerts
+for background failures and CPU/GPU temperature thresholds. Choosing **Off**
+for all background features removes the login startup entry. The **Minimize to
+system tray when closing the window** option is
 available in Settings. When enabled, closing the window exits the UI process
 while leaving the tray and inactivity controller running. The tray menu can
-reopen the window or quit the background process. This separate process model
-also supports Wayland, where native windows cannot be hidden after mapping. If
-the desktop session has no StatusNotifier tray host, the app opens visibly so
-it stays accessible.
+open the Dashboard, Presets, Cooling, Keyboard lighting, System controls,
+Battery, or Settings; **Check for updates** reports its result in a desktop
+notification without opening the window. The tray icon and menu icons use
+monochrome artwork. **Open AcerCtl** focuses an existing window or opens one,
+and **Quit** stops the background process. This separate process model also
+supports Wayland, where native windows cannot be hidden after mapping. If the
+desktop session has no StatusNotifier tray host, the app opens visibly so it
+stays accessible.
 
-Keyboard inactivity detection uses the freedesktop ScreenSaver idle-time API
-when available, GNOME Mutter's idle monitor as a GNOME fallback, and Wayland
-idle-notification protocols (including KWin's protocol) on compositors that do
-not expose a D-Bus idle counter. Diagnostics are written to
-`$XDG_STATE_HOME/acerctl/acerctl.log`, or `~/.local/state/acerctl/acerctl.log`
-when `XDG_STATE_HOME` is unset. Set `RUST_LOG=acerctl=debug` when launching the
-application to include detailed fallback diagnostics. The log rotates to
-`acerctl.log.1` on the next launch after the active log exceeds 1 MiB.
+Keyboard inactivity detection uses the standard Wayland
+`ext-idle-notify-v1` protocol or the X11 ScreenSaver extension. System theme
+preference is read through the XDG Desktop Portal Settings interface. These
+features do not probe desktop-specific settings services. Diagnostics are
+written to `$XDG_STATE_HOME/acerctl/acerctl.log`, or
+`~/.local/state/acerctl/acerctl.log` when `XDG_STATE_HOME` is unset. Set
+`RUST_LOG=acerctl=debug` when launching the application to include detailed
+diagnostics. The log rotates to
+`acerctl.log.1` on the next launch after the active log exceeds 1 MiB. See the
+[Keyboard lighting guide](docs/keyboard-lighting.md) for RGB and inactivity
+settings.
 
 ## Display Sync
 
 In **Keyboard RGB**, choose **Display sync** under **Keyboard effects** to match
 the whole keyboard to the sampled average color of a display. X11 uses the
 primary monitor. Wayland uses PipeWire and a desktop portal with ScreenCast
-support. Choose the display when your desktop asks what to share.
+support. Choose the display when your desktop asks what to share. See the
+[Keyboard lighting guide](docs/keyboard-lighting.md) for setup details.
 
 Screen pixels are processed locally in memory. The hardware daemon receives only
 RGB values, and the saved manual color is preserved. Choose **Off** to return to
@@ -199,6 +274,7 @@ hash once with the public installation counter. If the request cannot reach
 the internet, the app retries while it remains open and on a later launch.
 The server stores only unique hashes; it does not store first-seen or last-seen
 dates. The Settings page shows the installation ID and registration status.
+The [Settings guide](docs/settings.md) explains what this counter stores.
 
 The counter does not receive laptop model, hardware readings, settings, or
 activity history. Cloudflare may process standard network connection metadata
@@ -210,8 +286,9 @@ The Cooling page can apply custom CPU and GPU fan curves with two editable
 temperature/duty points per fan. The applied curve and its points are saved and
 restored by the daemon after reboot. The daemon interpolates the curve and
 updates the fans every two seconds using Acer's manual fan interface. It returns
-to firmware Auto control during shutdown, if a required temperature reading
-fails, or if the CPU reaches 90°C.
+to firmware Automatic control during shutdown, if a required temperature reading
+fails, or if the CPU reaches 90°C. Read the [Cooling guide](docs/cooling.md)
+for fan modes, curve settings, and recovery behavior.
 
 If Secure Boot is enabled, or if you plan to enable it later, complete the MOK enrollment described in the Additional Setup section.
 
@@ -339,18 +416,20 @@ telemetry-worker/
 
 ### Implemented
 
-- Dashboard and system status
-- Keyboard RGB and live keyboard preview
-- Fan monitoring, modes, and custom CPU/GPU curves
-- Camera, touchpad, and airplane-mode controls
-- FlexiCharger charging windows and supported performance-profile status
-- Maintainers page, installation counter, and update checks
+- Dashboard, system status, and local presets
+- Keyboard RGB lighting, effects, display sync, and live keyboard preview
+- Firmware Automatic/Max modes, AcerCtl fan mode, and custom CPU/GPU curves
+- Camera, touchpad, and airplane-mode controls where supported
+- FlexiCharger controls for firmware-reported charging windows
+- Maintainers page, installation counter, update checks, and desktop notifications
 - D-Bus daemon, DKMS driver, package hooks, and initramfs integration
+- Read-only Performance status code; the page remains hidden while firmware
+  readback is investigated
 
 ### Planned
 
-- Broader performance-profile and battery controls for other models
-- Manual fan control
+- Model-specific validation for additional Acer laptop and BIOS combinations
+- Broader firmware performance and battery support for other models
 - Firmware updates
 
 ## License

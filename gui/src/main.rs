@@ -1,15 +1,23 @@
 mod app;
+mod app_icon;
 mod components;
 mod about;
 mod display_sync;
+mod keyboard_effect;
+mod keyboard_profiles;
+mod keyboard_remap;
+mod app_profiles;
 mod instance;
 mod keyboard_idle;
 mod wayland_idle;
 mod libacercontrol;
 mod telemetry;
 mod system_controls;
+mod notifications;
 mod maintainers;
 mod tray;
+mod battery;
+mod hotkey;
 
 use iced::{Font, Size, Task};
 use app::ControlCenter;
@@ -32,7 +40,19 @@ fn main() {
         }
         if let Some(error) = last_error {
             log::warn!("Could not start tray and idle service after retrying: {error}");
-            if keyboard_idle::load_timeout() > 0 || keyboard_idle::load_minimize_to_tray() || system_controls::persistent_enabled() {
+            notifications::notify_background_failure(
+                "AcerCtl background service could not start",
+                &error,
+            );
+            if keyboard_idle::load_timeout() > 0
+                || keyboard_idle::load_minimize_to_tray()
+                || system_controls::persistent_enabled()
+                || keyboard_effect::load_settings().mode.is_active()
+                || keyboard_remap::load_settings().enabled
+                || keyboard_remap::test_session_active()
+                || notifications::load_preferences().any_enabled()
+                || hotkey::enabled()
+            {
                 let _ = instance::activate_or_launch_window();
             }
         }
@@ -50,7 +70,12 @@ fn main() {
 
     let needs_background_service = keyboard_idle::load_timeout() > 0
         || keyboard_idle::load_minimize_to_tray()
-        || system_controls::persistent_enabled();
+        || system_controls::persistent_enabled()
+        || keyboard_effect::load_settings().mode.is_active()
+        || keyboard_remap::load_settings().enabled
+        || keyboard_remap::test_session_active()
+        || notifications::load_preferences().any_enabled()
+        || hotkey::enabled();
     let background_ready = if needs_background_service {
         match instance::start_background_service() {
             Ok(()) => true,
@@ -63,10 +88,9 @@ fn main() {
         false
     };
 
-    let icon_image = image::load_from_memory(include_bytes!("../resources/icons/acerctl.png"))
-        .expect("Failed to load AcerCtl app icon").into_rgba8();
-    let (icon_width, icon_height) = icon_image.dimensions();
-    let icon = iced::window::icon::from_rgba(icon_image.into_raw(), icon_width, icon_height).ok();
+    let initial_page = instance::requested_page().unwrap_or(app::Page::Dashboard);
+
+    let icon = app_icon::load().window_icon();
     let settings = iced::window::Settings {
         size: Size::new(1000.0, 720.0),
         min_size: Some(Size::new(640.0, 480.0)),
@@ -79,22 +103,22 @@ fn main() {
         ..Default::default()
     };
     let app = iced::application(
-        move || (ControlCenter::new(background_ready), Task::none()),
+        move || {
+            let startup_task = if initial_page == app::Page::Dashboard {
+                Task::none()
+            } else {
+                Task::perform(async move { initial_page }, app::Message::Navigate)
+            };
+            (
+                ControlCenter::new(background_ready, initial_page),
+                startup_task,
+            )
+        },
         ControlCenter::update,
         ControlCenter::view,
     )
     .title("AcerCtl")
-    .theme(|_: &ControlCenter| iced::Theme::custom(
-        "AcerCtl",
-        iced::theme::Palette {
-            background: iced::Color::from_rgb(0.035, 0.039, 0.047),
-            text: iced::Color::from_rgb(0.898, 0.914, 0.929),
-            primary: iced::Color::from_rgb(0.149, 0.4275, 0.8275),
-            success: iced::Color::from_rgb(0.149, 0.4275, 0.8275),
-            warning: iced::Color::from_rgb(0.95, 0.67, 0.22),
-            danger: iced::Color::from_rgb(0.86, 0.32, 0.32),
-        },
-    ))
+    .theme(ControlCenter::iced_theme)
     .subscription(ControlCenter::subscription)
     .font(include_bytes!("../resources/fonts/DM-Sans-Variable.ttf").as_slice())
     .font(include_bytes!("../resources/fonts/Inter-Variable.ttf").as_slice())

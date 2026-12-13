@@ -2,11 +2,6 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::os::fd::AsRawFd;
 use std::path::PathBuf;
-use std::process::Command;
-
-use zbus::blocking::Connection;
-use zbus::zvariant::{OwnedValue, Value};
-
 const IOCTL_MAGIC: libc::c_ulong = 0xEC;
 const READ_CL: libc::c_ulong = IOCTL_MAGIC + 1;
 const WRITE_CL: libc::c_ulong = IOCTL_MAGIC + 2;
@@ -96,6 +91,7 @@ pub(crate) fn save_persistent_state(state: &SystemControlState) -> Result<(), St
 
 pub(crate) fn apply_persistent() -> Result<(), String> {
     let contents = std::fs::read_to_string(persistence_path()).map_err(|e| e.to_string())?;
+    let mut failures = Vec::new();
     for line in contents.lines() {
         let Some((id, value)) = line.split_once('=') else {
             continue;
@@ -105,9 +101,18 @@ pub(crate) fn apply_persistent() -> Result<(), String> {
             "false" => false,
             _ => continue,
         };
-        toggle(id, enabled)?;
+        if let Err(error) = toggle(id, enabled) {
+            failures.push(format!("{id}: {error}"));
+        }
     }
-    Ok(())
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "Some saved system controls could not be restored: {}",
+            failures.join("; ")
+        ))
+    }
 }
 
 fn persistence_path() -> PathBuf {
@@ -116,37 +121,6 @@ fn persistence_path() -> PathBuf {
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
         .unwrap_or_else(|| PathBuf::from("."));
     home.join("acerctl").join("system-controls")
-}
-
-fn gsettings_get(schema: &str, key: &str) -> Result<String, String> {
-    let output = Command::new("gsettings")
-        .args(["get", schema, key])
-        .output()
-        .map_err(|e| format!("Could not run gsettings: {e}"))?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
-}
-
-fn gsettings_set(schema: &str, key: &str, value: &str) -> Result<(), String> {
-    let output = Command::new("gsettings")
-        .args(["set", schema, key, value])
-        .output()
-        .map_err(|e| format!("Could not run gsettings: {e}"))?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
-    }
-}
-
-fn read_gnome_bool(schema: &str, key: &str) -> Result<bool, String> {
-    match gsettings_get(schema, key)?.as_str() {
-        "true" => Ok(true),
-        "false" => Ok(false),
-        raw => Err(format!("Unexpected setting value: {raw}")),
-    }
 }
 
 fn acer_switch(request: libc::c_ulong) -> Result<bool, String> {
@@ -184,70 +158,23 @@ fn set_acer_switch(request: libc::c_ulong, enabled: bool) -> Result<(), String> 
 }
 
 fn read_camera() -> Result<bool, String> {
-    let hw = acer_switch(R_WEBCAM).ok();
-    let privacy = read_gnome_bool("org.gnome.desktop.privacy", "disable-camera").map(|v| !v);
-    match (hw, privacy) {
-        (Some(on), Ok(allowed)) => Ok(on && allowed),
-        (Some(on), Err(_)) => Ok(on),
-        (None, Ok(allowed)) => Ok(allowed),
-        (None, Err(e)) => Err(format!("Camera status unavailable: {e}")),
-    }
+    acer_switch(R_WEBCAM).map_err(|error| format!("Camera status unavailable: {error}"))
 }
 
 fn set_camera(enabled: bool) -> Result<(), String> {
-    let has_hw = acer_switch(R_WEBCAM).is_ok();
-    if enabled {
-        if read_gnome_bool("org.gnome.desktop.privacy", "disable-camera").unwrap_or(false) {
-            gsettings_set("org.gnome.desktop.privacy", "disable-camera", "false")?;
-        }
-        if has_hw {
-            set_acer_switch(W_WEBCAM, true)
-        } else {
-            gsettings_set("org.gnome.desktop.privacy", "disable-camera", "false")
-        }
-    } else if has_hw {
-        set_acer_switch(W_WEBCAM, false)
-    } else {
-        gsettings_set("org.gnome.desktop.privacy", "disable-camera", "true")
-    }
+    set_acer_switch(W_WEBCAM, enabled)
 }
 
 fn read_touchpad() -> Result<bool, String> {
-    let desktop = gsettings_get("org.gnome.desktop.peripherals.touchpad", "send-events")
-        .map(|mode| mode != "'disabled'");
-    let hw = acer_switch(R_TOUCHPAD).ok();
-    match (desktop, hw) {
-        (Ok(on), Some(hw_on)) => Ok(on && hw_on),
-        (Ok(on), None) => Ok(on),
-        (Err(_), Some(hw_on)) => Ok(hw_on),
-        (Err(e), None) => Err(format!("Touchpad status unavailable: {e}")),
-    }
+    acer_switch(R_TOUCHPAD)
+        .map_err(|error| format!("Touchpad status unavailable: {error}"))
 }
 
 fn set_touchpad(enabled: bool) -> Result<(), String> {
-    let has_hw = acer_switch(R_TOUCHPAD).is_ok();
-    if has_hw {
-        set_acer_switch(W_TOUCHPAD, enabled)?;
-        // Keep a GNOME setting in sync when it exists, but do not fail the
-        // hardware toggle on desktops that do not use it (for example KDE).
-        let _ = gsettings_set(
-            "org.gnome.desktop.peripherals.touchpad",
-            "send-events",
-            if enabled { "'enabled'" } else { "'disabled'" },
-        );
-        return Ok(());
-    }
-    gsettings_set(
-        "org.gnome.desktop.peripherals.touchpad",
-        "send-events",
-        if enabled { "'enabled'" } else { "'disabled'" },
-    )
-    .map_err(|e| format!("Touchpad control is unavailable on this desktop: {e}"))
+    set_acer_switch(W_TOUCHPAD, enabled)
 }
 
-// Airplane mode uses the kernel rfkill interface directly so that it works on
-// every distribution and desktop environment. Desktops such as GNOME only
-// mirror this state; they are not required to change it.
+// Airplane mode uses the Linux rfkill interface independently of desktop APIs.
 const RFKILL_TYPE_ALL: u8 = 0;
 const RFKILL_OP_CHANGE_ALL: u8 = 3;
 
@@ -309,14 +236,8 @@ fn set_airplane(enabled: bool) -> Result<(), String> {
         return Err("The hardware wireless switch is active.".into());
     }
 
-    if let Err(error) = write_rfkill_all(enabled) {
-        log::debug!("Direct rfkill write unavailable ({error}); trying GNOME radio service fallback");
-        return set_airplane_gnome(enabled).map_err(|_| {
-            format!(
-                "Airplane mode is unavailable: could not write to /dev/rfkill ({error}) and no supported desktop radio service was found."
-            )
-        });
-    }
+    write_rfkill_all(enabled)
+        .map_err(|error| format!("Could not update wireless radio state through rfkill: {error}"))?;
 
     let states = radio_states()?;
     let all_blocked = states.iter().all(|state| state.soft_blocked);
@@ -327,43 +248,4 @@ fn set_airplane(enabled: bool) -> Result<(), String> {
         return Err("The hardware wireless switch is active.".into());
     }
     Err("The wireless radios did not change state.".into())
-}
-
-// Fallback for systems where the user cannot write to /dev/rfkill. Some
-// desktops expose a session service that performs the same kernel change.
-fn gnome_rfkill_get(conn: &Connection, property: &str) -> Result<bool, String> {
-    let message = conn
-        .call_method(
-            Some("org.gnome.SettingsDaemon.Rfkill"),
-            "/org/gnome/SettingsDaemon/Rfkill",
-            Some("org.freedesktop.DBus.Properties"),
-            "Get",
-            &("org.gnome.SettingsDaemon.Rfkill", property),
-        )
-        .map_err(|e| e.to_string())?;
-    let value: OwnedValue = message.body().deserialize().map_err(|e| e.to_string())?;
-    bool::try_from(value).map_err(|e| e.to_string())
-}
-
-fn set_airplane_gnome(enabled: bool) -> Result<(), String> {
-    let conn = Connection::session().map_err(|e| e.to_string())?;
-    if !gnome_rfkill_get(&conn, "HasAirplaneMode")? {
-        return Err("The desktop does not expose airplane mode.".into());
-    }
-    if !enabled && gnome_rfkill_get(&conn, "HardwareAirplaneMode").unwrap_or(false) {
-        return Err("The hardware wireless switch is active.".into());
-    }
-    conn.call_method(
-        Some("org.gnome.SettingsDaemon.Rfkill"),
-        "/org/gnome/SettingsDaemon/Rfkill",
-        Some("org.freedesktop.DBus.Properties"),
-        "Set",
-        &(
-            "org.gnome.SettingsDaemon.Rfkill",
-            "AirplaneMode",
-            Value::from(enabled),
-        ),
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(())
 }

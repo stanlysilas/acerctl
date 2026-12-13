@@ -3,7 +3,7 @@ use iced::{Alignment, Element, Fill};
 
 use crate::components;
 
-use super::super::theme::MUTED;
+use super::super::theme;
 use super::super::widgets::{panel, status_row};
 use super::super::{ControlCenter, Message};
 
@@ -27,10 +27,15 @@ impl ControlCenter {
         ]
         .spacing(8);
         match &self.performance_status {
-            Some(Ok(Some(mode))) => {
+            Some(Ok(Some((mode, name)))) => {
+                let label = if name.is_empty() {
+                    format!("Profile {mode}")
+                } else {
+                    format!("{name} · Profile {mode}")
+                };
                 content = content.push(status_row(
                     "Current mode",
-                    format!("{} · Profile {mode}", performance_mode_name(*mode)),
+                    label,
                 ));
             }
             Some(Ok(None)) => {
@@ -40,27 +45,17 @@ impl ControlCenter {
                 content = content.push(
                     text(format!("Could not read the performance profile: {error}"))
                         .size(12)
-                        .color(MUTED),
+                        .style(theme::muted_text_style),
                 );
             }
             None => {
                 content = content.push(
                     text("Performance profile has not been read yet.")
                         .size(12)
-                        .color(MUTED),
+                        .style(theme::muted_text_style),
                 );
             }
         }
         panel(content).into()
-    }
-}
-
-fn performance_mode_name(mode: u8) -> &'static str {
-    match mode {
-        0 => "Quiet",
-        1 => "Power saving",
-        2 => "Performance",
-        3 => "Entertainment",
-        _ => "Unknown",
     }
 }

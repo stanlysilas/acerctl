@@ -2,8 +2,11 @@ mod battery;
 mod cooling;
 mod dashboard;
 mod keyboard;
+mod key_remapping;
 mod maintainers;
-mod placeholders;
+// Temporarily hidden at the user's request; the original page source remains in this file.
+// mod placeholders;
+mod profiles;
 mod settings;
 mod system_controls;
 
@@ -12,16 +15,33 @@ use iced::{Alignment, Background, Border, Color, Element, Fill, Length, Theme, V
 
 use iced_font_awesome::fa_icon_solid;
 
-use crate::components::{self, PRIMARY_WHITE};
+use crate::{about, components};
 
-use super::theme::{APP_BG, BORDER, MUTED, SIDEBAR_BG, SURFACE, TEXT};
+use super::theme;
 use super::widgets::{panel_style, sidebar_social_link};
 use super::{ControlCenter, Message, Page};
 
 impl ControlCenter {
     pub(crate) fn view(&self) -> Element<'_, Message> {
         let labels_visible = self.sidebar_width > 112.0;
-        let brand_title = container(text("AcerCtl").size(22).color(PRIMARY_WHITE)).center_x(Fill);
+        let brand_identity = column![
+            container(
+                text("AcerCtl")
+                    .size(22)
+                    .font(iced::font::Font {
+                        family: iced::font::Family::Name("DM Sans"),
+                        weight: iced::font::Weight::Medium,
+                        ..Default::default()
+                    })
+                    .style(theme::accent_text_style),
+            ),
+            text("Acer laptop hardware controls")
+                .size(10)
+                .style(theme::muted_text_style)
+        ]
+        .spacing(2)
+        .align_x(Alignment::Start)
+        .width(Length::Fixed(165.0));
         let toggle_icon = if self.sidebar_collapsed {
             "angles-right"
         } else {
@@ -30,18 +50,18 @@ impl ControlCenter {
         let toggle = button(
             fa_icon_solid::<Theme>(toggle_icon)
                 .size(14.0_f32)
-                .color(MUTED),
+                .style(theme::muted_text_style),
         )
         .padding(8)
-        .style(|_, status| button::Style {
-            text_color: TEXT,
+        .style(|theme, status| button::Style {
+            text_color: theme::text(theme),
             background: Some(Background::Color(if status == button::Status::Hovered {
-                SURFACE
+                theme::surface(theme)
             } else {
                 Color::TRANSPARENT
             })),
             border: Border {
-                color: BORDER,
+                color: theme::border(theme),
                 width: 1.0,
                 radius: 7.into(),
             },
@@ -58,7 +78,7 @@ impl ControlCenter {
             iced::widget::tooltip::Position::Right,
         );
         let brand: Element<'_, Message> = if labels_visible {
-            row![brand_title, iced::widget::Space::new().width(Fill), toggle]
+            row![brand_identity, iced::widget::Space::new().width(Fill), toggle]
                 .width(Fill)
                 .align_y(Alignment::Center)
                 .into()
@@ -80,22 +100,32 @@ impl ControlCenter {
             container(
                 text(format!("Version {}", env!("CARGO_PKG_VERSION")))
                     .size(12)
-                    .color(MUTED),
+                    .style(theme::muted_text_style),
             )
             .width(Fill)
             .center_x(Fill)
             .into()
         } else {
-            container(text(env!("CARGO_PKG_VERSION")).size(9).color(MUTED))
-                .width(Fill)
-                .center_x(Fill)
-                .into()
+            container(
+                text(env!("CARGO_PKG_VERSION"))
+                    .size(9)
+                    .style(theme::muted_text_style),
+            )
+            .width(Fill)
+            .center_x(Fill)
+            .into()
         };
         let social_links = column![
             sidebar_social_link(
                 "code-branch",
                 "GitHub",
-                "https://github.com/stanlysilas/acerctl",
+                about::REPOSITORY_URL,
+                labels_visible
+            ),
+            sidebar_social_link(
+                "star",
+                "Star on GitHub",
+                about::REPOSITORY_URL,
                 labels_visible
             ),
             sidebar_social_link(
@@ -127,14 +157,16 @@ impl ControlCenter {
         .height(Fill);
         let header = container(
             column![
-                text(self.page.title()).size(23).color(TEXT),
-                text(self.page.description()).size(12).color(MUTED)
+                text(self.page.title()).size(23).style(theme::text_style),
+                text(self.page.description())
+                    .size(12)
+                    .style(theme::muted_text_style)
             ]
             .spacing(4)
             .padding([18, 26]),
         )
         .width(Fill)
-        .style(|_| panel_style(SIDEBAR_BG));
+        .style(|theme| panel_style(theme, theme::sidebar_bg(theme)));
         let content = column![self.page_content()]
             .spacing(14)
             .width(Fill)
@@ -143,94 +175,65 @@ impl ControlCenter {
             container(content)
                 .width(Fill)
                 .center_x(Fill)
-                .padding(iced::Padding::default().top(20).bottom(28)),
+                .padding(
+                    iced::Padding::default()
+                        .top(20)
+                        .right(20)
+                        .bottom(28),
+                ),
         )
         .height(Fill)
         .width(Fill);
         let content = container(content)
             .width(Fill)
             .center_x(Fill)
-            .padding([0, 20]);
+            .padding(iced::Padding::default().left(20));
         let body = column![header, content].spacing(0).height(Fill).width(Fill);
         let main = container(body)
             .height(Fill)
             .width(Fill)
-            .style(|_| panel_style(APP_BG));
+            .style(|theme| panel_style(theme, theme::app_bg(theme)));
         let body: Element<'_, Message> = row![
             container(scrollable(nav).height(Fill))
                 .width(Length::Fixed(self.sidebar_width))
                 .height(Fill)
-                .style(|_| panel_style(SIDEBAR_BG)),
+                .style(|theme| panel_style(theme, theme::sidebar_bg(theme))),
             main
         ]
         .height(Fill)
         .width(Fill)
         .into();
-        let update_notice = self.update_notice.as_ref().map(|release| {
-            let popup = components::update_notice(&release.tag_name, release.html_url.clone());
-            let progress = self.update_notice_animation.clamp(0.0, 1.0);
-            (popup, progress)
-        });
-        let timed_notice = self.notice.as_ref().map(|(ok, message, _)| {
+        let timed_notice: Element<'_, Message> = if let Some((ok, message, _)) = &self.notice {
             let popup = components::notice(message, *ok);
             let progress = self.notice_animation.clamp(0.0, 1.0);
-            (popup, progress)
-        });
-        match (update_notice, timed_notice) {
-            (None, None) => body,
-            (Some((popup, progress)), None) => iced::widget::stack![
-                body,
-                iced::widget::float(popup).translate(move |bounds, viewport| {
+            iced::widget::float(popup)
+                .translate(move |bounds, viewport| {
                     Vector::new(
                         viewport.width - bounds.width - 16.0,
                         110.0 - 72.0 * (1.0 - progress),
                     )
-                }),
-            ]
-            .width(Fill)
-            .height(Fill)
-            .into(),
-            (None, Some((popup, progress))) => iced::widget::stack![
-                body,
-                iced::widget::float(popup).translate(move |bounds, viewport| {
-                    Vector::new(
-                        viewport.width - bounds.width - 16.0,
-                        110.0 - 72.0 * (1.0 - progress),
-                    )
-                }),
-            ]
-            .width(Fill)
-            .height(Fill)
-            .into(),
-            (Some((update_popup, update_progress)), Some((popup, progress))) => {
-                iced::widget::stack![
-                    body,
-                    iced::widget::float(update_popup).translate(move |bounds, viewport| {
-                        Vector::new(
-                            viewport.width - bounds.width - 16.0,
-                            110.0 - 72.0 * (1.0 - update_progress),
-                        )
-                    }),
-                    iced::widget::float(popup).translate(move |bounds, viewport| {
-                        Vector::new(
-                            viewport.width - bounds.width - 16.0,
-                            164.0 - 72.0 * (1.0 - progress),
-                        )
-                    }),
-                ]
-                .width(Fill)
-                .height(Fill)
+                })
                 .into()
-            }
-        }
+        } else {
+            iced::widget::Space::new().into()
+        };
+
+        // Keep the page body at the same tree position as notices appear and disappear so the
+        // scrollable retains its offset across notification updates.
+        iced::widget::stack![body, timed_notice]
+            .width(Fill)
+            .height(Fill)
+            .into()
     }
 
     fn page_content(&self) -> Element<'_, Message> {
         match self.page {
             Page::Dashboard => self.dashboard_view(),
+            Page::Profiles => self.profiles_view(),
             Page::Cooling => self.cooling_view(),
             Page::Keyboard => self.keyboard_view(),
-            Page::Performance => self.performance_view(),
+            Page::KeyRemapping => self.key_remapping_view(),
+            // Page::Performance => self.performance_view(),
             Page::Battery => self.battery_view(),
             Page::Settings => self.settings_view(),
             Page::System => self.system_controls_view(),

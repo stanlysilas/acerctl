@@ -32,6 +32,48 @@ impl AcerControlDBus {
         proxy.call("GetVersion", &()).map_err(|e| e.to_string())
     }
 
+    pub fn key_remap_device_status(&self) -> Result<String, String> {
+        self.proxy()?
+            .call("GetKeyRemapDeviceStatus", &())
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn key_remap_status(&self) -> Result<String, String> {
+        self.proxy()?
+            .call("GetKeyRemapStatus", &())
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn start_key_remap_test(&self, source: u16, targets: &[u16]) -> Result<(), String> {
+        self.proxy()?
+            .call::<_, _, ()>("StartKeyRemapTest", &(source, targets.to_vec()))
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn activate_key_remap(&self, source: u16, targets: &[u16]) -> Result<(), String> {
+        self.proxy()?
+            .call::<_, _, ()>("ActivateKeyRemap", &(source, targets.to_vec()))
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn confirm_key_remap_test(&self) -> Result<(), String> {
+        self.proxy()?
+            .call::<_, _, ()>("ConfirmKeyRemapTest", &())
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn keep_key_remap_alive(&self) -> Result<(), String> {
+        self.proxy()?
+            .call::<_, _, ()>("KeepKeyRemapAlive", &())
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn stop_key_remap(&self) -> Result<(), String> {
+        self.proxy()?
+            .call::<_, _, ()>("StopKeyRemap", &())
+            .map_err(|error| error.to_string())
+    }
+
     pub fn keyboard_brightness(&self) -> Result<u8, String> {
         let proxy = self.proxy()?;
 
@@ -64,13 +106,14 @@ impl AcerControlDBus {
             .map_err(|e| e.to_string())
     }
 
-    pub fn performance_mode(&self) -> Result<Option<u8>, String> {
-        let (known, value): (bool, u8) = self
-            .proxy()?
-            .call("GetPerformanceMode", &())
-            .map_err(|e| e.to_string())?;
-        Ok(known.then_some(value))
-    }
+    // Temporarily hidden with the Performance Modes UI; keep for later restoration.
+    // pub fn performance_mode_details(&self) -> Result<Option<(u8, String)>, String> {
+    //     let (known, id, name): (bool, u8, String) = self
+    //         .proxy()?
+    //         .call("GetPerformanceModeDetails", &())
+    //         .map_err(|e| e.to_string())?;
+    //     Ok(known.then_some((id, name)))
+    // }
 
     pub fn cpu_temperature(&self) -> Result<i32, String> {
         self.proxy()?
