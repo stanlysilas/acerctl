@@ -67,7 +67,10 @@ impl ControlCenter {
         sync_background_service: bool,
     ) {
         if let Err(error) = notifications::save_preferences(&preferences) {
-            self.notice(false, format!("Could not save notification preferences: {error}"));
+            self.notice(
+                false,
+                format!("Could not save notification preferences: {error}"),
+            );
             return;
         }
         self.notification_preferences = preferences;
@@ -97,6 +100,10 @@ impl ControlCenter {
     }
 
     fn apply_effect_mode(&mut self, mode: keyboard_effect::Mode) -> bool {
+        if !self.hardware_capabilities.rgb_keyboard {
+            self.notice(false, "Keyboard lighting is unavailable on this device");
+            return false;
+        }
         let previous = keyboard_effect::load_settings();
         let mode_changed = previous.mode != mode;
         let settings = keyboard_effect::Settings {
@@ -113,14 +120,20 @@ impl ControlCenter {
             ),
         };
         if let Err(error) = keyboard_effect::save_settings(settings) {
-            self.notice(false, format!("Could not save the keyboard effect: {error}"));
+            self.notice(
+                false,
+                format!("Could not save the keyboard effect: {error}"),
+            );
             return false;
         }
 
         if mode.is_active() {
             if let Err(error) = instance::start_background_service() {
                 let _ = keyboard_effect::save_settings(previous);
-                self.notice(false, format!("Keyboard effect could not start in the tray service: {error}"));
+                self.notice(
+                    false,
+                    format!("Keyboard effect could not start in the tray service: {error}"),
+                );
                 return false;
             }
             self.tray_ready = true;
@@ -135,7 +148,12 @@ impl ControlCenter {
                 || self.key_remap_settings.enabled
                 || self.notification_preferences.any_enabled(),
         ) {
-            self.notice(false, format!("Keyboard effect is active, but login startup could not be updated: {error}"));
+            self.notice(
+                false,
+                format!(
+                    "Keyboard effect is active, but login startup could not be updated: {error}"
+                ),
+            );
         }
 
         self.effect_mode = mode;
@@ -166,7 +184,10 @@ impl ControlCenter {
                 )
             });
             if let Err(error) = result {
-                self.notice(false, format!("Could not restore the manual keyboard color: {error}"));
+                self.notice(
+                    false,
+                    format!("Could not restore the manual keyboard color: {error}"),
+                );
             }
             if !self.minimize_to_tray
                 && self.idle_timeout_seconds == 0
@@ -178,12 +199,21 @@ impl ControlCenter {
                 self.tray_ready = false;
             }
         } else if self.notice.as_ref().is_none_or(|(ok, _, _)| *ok) {
-            self.notice(true, match mode {
-                keyboard_effect::Mode::DisplaySync => "Display sync is running in the background service.",
-                keyboard_effect::Mode::Rainbow => "Rainbow is running in the background service.",
-                keyboard_effect::Mode::Breathing => "Breathing is running in the background service.",
-                keyboard_effect::Mode::Off => unreachable!(),
-            });
+            self.notice(
+                true,
+                match mode {
+                    keyboard_effect::Mode::DisplaySync => {
+                        "Display sync is running in the background service."
+                    }
+                    keyboard_effect::Mode::Rainbow => {
+                        "Rainbow is running in the background service."
+                    }
+                    keyboard_effect::Mode::Breathing => {
+                        "Breathing is running in the background service."
+                    }
+                    keyboard_effect::Mode::Off => unreachable!(),
+                },
+            );
         }
         true
     }
@@ -196,7 +226,10 @@ impl ControlCenter {
         settings.saturation_offset = value.clamp(-100, 100);
         match keyboard_effect::save_settings(settings) {
             Ok(()) => self.display_sync_saturation = settings.saturation_offset,
-            Err(error) => self.notice(false, format!("Could not save the display sync saturation offset: {error}")),
+            Err(error) => self.notice(
+                false,
+                format!("Could not save the display sync saturation offset: {error}"),
+            ),
         }
     }
 
@@ -231,9 +264,15 @@ impl ControlCenter {
             }
         };
         let system = crate::system_controls::SystemControlState::default();
-        let charging = libacercontrol::dbus::AcerControlDBus::new()
-            .and_then(|bus| bus.flexicharger_status())
-            .ok()
+        let charging = self
+            .hardware_capabilities
+            .flexicharger
+            .then(|| {
+                libacercontrol::dbus::AcerControlDBus::new()
+                    .and_then(|bus| bus.flexicharger_status())
+                    .ok()
+            })
+            .flatten()
             .map(
                 |(enabled, start, stop, _, _)| app_profiles::ChargingSettings {
                     enabled,
@@ -243,29 +282,43 @@ impl ControlCenter {
             );
         let captured = app_profiles::Preset {
             name: name.clone(),
-            fan: self
-                .fan_mode_confirmed
+            fan: (self.hardware_capabilities.fan_modes
+                && self.fan_mode_confirmed
+                && (self.fan_mode != components::FanMode::Custom
+                    || self.hardware_capabilities.software_fan_curves))
                 .then_some(app_profiles::FanSettings {
                     mode: self.fan_mode.into(),
                     curve: self.fan_curve,
                 }),
-            keyboard: Some(app_profiles::KeyboardSettings {
-                brightness: self.brightness,
-                color: [
-                    to_u8(self.color.r),
-                    to_u8(self.color.g),
-                    to_u8(self.color.b),
-                ],
-                effect: keyboard_profiles::Effect::from_mode(keyboard_effect::load_settings().mode),
-                saturation_offset: self.display_sync_saturation.clamp(-100, 100),
-                rainbow_speed_offset: self.rainbow_speed_offset.clamp(
-                    keyboard_effect::RAINBOW_SPEED_OFFSET_MIN,
-                    keyboard_effect::RAINBOW_SPEED_OFFSET_MAX,
-                ),
-            }),
+            keyboard: self.hardware_capabilities.rgb_keyboard.then_some(
+                app_profiles::KeyboardSettings {
+                    brightness: self.brightness,
+                    color: [
+                        to_u8(self.color.r),
+                        to_u8(self.color.g),
+                        to_u8(self.color.b),
+                    ],
+                    effect: keyboard_profiles::Effect::from_mode(
+                        keyboard_effect::load_settings().mode,
+                    ),
+                    saturation_offset: self.display_sync_saturation.clamp(-100, 100),
+                    rainbow_speed_offset: self.rainbow_speed_offset.clamp(
+                        keyboard_effect::RAINBOW_SPEED_OFFSET_MIN,
+                        keyboard_effect::RAINBOW_SPEED_OFFSET_MAX,
+                    ),
+                },
+            ),
             system: Some(app_profiles::SystemSettings {
-                camera: system.camera.ok(),
-                touchpad: system.touchpad.ok(),
+                camera: self
+                    .hardware_capabilities
+                    .system_switches
+                    .then(|| system.camera.ok())
+                    .flatten(),
+                touchpad: self
+                    .hardware_capabilities
+                    .system_switches
+                    .then(|| system.touchpad.ok())
+                    .flatten(),
                 airplane: system.airplane.ok(),
                 persist_at_login: Some(self.persist_system_controls),
             }),
@@ -279,6 +332,7 @@ impl ControlCenter {
             }),
         };
         let unavailable = (self.preset_save_selection.cooling && captured.fan.is_none())
+            || (self.preset_save_selection.keyboard && captured.keyboard.is_none())
             || (self.preset_save_selection.charging && captured.charging.is_none())
             || (self.preset_save_selection.system
                 && captured.system.as_ref().is_some_and(|system| {
@@ -347,11 +401,18 @@ impl ControlCenter {
         let mut failures = Vec::new();
 
         if let Some(fan) = &preset.fan {
-            let result = libacercontrol::dbus::AcerControlDBus::new().and_then(|bus| match fan.mode {
-                app_profiles::FanMode::Auto => bus.set_fan_auto(),
-                app_profiles::FanMode::Max => bus.set_fan_max(),
-                app_profiles::FanMode::Custom => bus.set_fan_curve(fan.curve),
-            });
+            let fan_mode_supported = self.hardware_capabilities.fan_modes
+                && (fan.mode != app_profiles::FanMode::Custom
+                    || self.hardware_capabilities.software_fan_curves);
+            let result = if fan_mode_supported {
+                libacercontrol::dbus::AcerControlDBus::new().and_then(|bus| match fan.mode {
+                    app_profiles::FanMode::Auto => bus.set_fan_auto(),
+                    app_profiles::FanMode::Max => bus.set_fan_max(),
+                    app_profiles::FanMode::Custom => bus.set_fan_curve(fan.curve),
+                })
+            } else {
+                Err("this fan mode is not enabled for the detected model".into())
+            };
             match result {
                 Ok(()) => {
                     self.fan_mode = if fan.mode == app_profiles::FanMode::Custom
@@ -362,6 +423,8 @@ impl ControlCenter {
                         fan.mode.into()
                     };
                     self.fan_mode_confirmed = true;
+                    self.fan_mode_read_only = false;
+                    self.fan_mode_status_unknown = false;
                     self.fan_curve = fan.curve;
                     self.fan_curve_active = fan.mode == app_profiles::FanMode::Custom;
                 }
@@ -369,9 +432,15 @@ impl ControlCenter {
             }
         }
 
-        if let Some(keyboard) = &preset.keyboard {
+        if preset.keyboard.is_some() && !self.hardware_capabilities.rgb_keyboard {
+            failures.push("keyboard lighting (unavailable on this device)".to_owned());
+        } else if let Some(keyboard) = &preset.keyboard {
             let previous_brightness = self.brightness;
-            let previous_color = (to_u8(self.color.r), to_u8(self.color.g), to_u8(self.color.b));
+            let previous_color = (
+                to_u8(self.color.r),
+                to_u8(self.color.g),
+                to_u8(self.color.b),
+            );
             let previous_saturation = self.display_sync_saturation;
             let previous_speed = self.rainbow_speed_offset;
             let bus = match libacercontrol::dbus::AcerControlDBus::new() {
@@ -382,12 +451,22 @@ impl ControlCenter {
                 }
             };
             if let Some(bus) = bus {
-                let result = bus.set_keyboard_brightness(keyboard.brightness).and_then(|()| {
-                    bus.set_keyboard_color(keyboard.color[0], keyboard.color[1], keyboard.color[2])
-                });
+                let result = bus
+                    .set_keyboard_brightness(keyboard.brightness)
+                    .and_then(|()| {
+                        bus.set_keyboard_color(
+                            keyboard.color[0],
+                            keyboard.color[1],
+                            keyboard.color[2],
+                        )
+                    });
                 if let Err(error) = result {
                     let _ = bus.set_keyboard_brightness(previous_brightness);
-                    let _ = bus.set_keyboard_color(previous_color.0, previous_color.1, previous_color.2);
+                    let _ = bus.set_keyboard_color(
+                        previous_color.0,
+                        previous_color.1,
+                        previous_color.2,
+                    );
                     failures.push(format!("keyboard lighting ({error})"));
                 } else {
                     self.brightness = keyboard.brightness;
@@ -413,7 +492,11 @@ impl ControlCenter {
                         self.display_sync_saturation = previous_saturation;
                         self.rainbow_speed_offset = previous_speed;
                         let _ = bus.set_keyboard_brightness(previous_brightness);
-                        let _ = bus.set_keyboard_color(previous_color.0, previous_color.1, previous_color.2);
+                        let _ = bus.set_keyboard_color(
+                            previous_color.0,
+                            previous_color.1,
+                            previous_color.2,
+                        );
                         if let Some(controller) = &self.idle_controller {
                             controller.set_brightness(previous_brightness);
                         }
@@ -431,6 +514,12 @@ impl ControlCenter {
                 ("airplane", "wireless", current.airplane, system.airplane),
             ] {
                 if let Some(desired) = desired {
+                    if !self.hardware_capabilities.system_switches
+                        && matches!(id, "camera" | "touchpad")
+                    {
+                        failures.push(format!("{label} (not enabled for this model)"));
+                        continue;
+                    }
                     let already_set = active.as_ref().is_ok_and(|active| *active == desired);
                     if !already_set {
                         match crate::system_controls::toggle(id, desired) {
@@ -439,6 +528,7 @@ impl ControlCenter {
                                     crate::system_controls::SystemControlState::default();
                                 if let Err(error) = crate::system_controls::save_persistent_state(
                                     &self.system_control_status,
+                                    self.hardware_capabilities.system_switches,
                                 ) {
                                     failures.push(format!("{label} startup state ({error})"));
                                 }
@@ -455,21 +545,26 @@ impl ControlCenter {
         }
 
         if let Some(charging) = &preset.charging {
-            let result = libacercontrol::dbus::AcerControlDBus::new().and_then(|bus| {
-                bus.set_flexicharger_limits(charging.enabled, charging.start, charging.stop)
-            });
-            self.refresh_battery();
-            match result {
-                Ok(()) => {
-                    if let Some(Ok((enabled, start, stop, _, _))) = &self.battery_status {
-                        if (*enabled, *start, *stop)
-                            != (charging.enabled, charging.start, charging.stop)
-                        {
-                            failures.push("charging limits were not confirmed by firmware".into());
+            if self.hardware_capabilities.flexicharger {
+                let result = libacercontrol::dbus::AcerControlDBus::new().and_then(|bus| {
+                    bus.set_flexicharger_limits(charging.enabled, charging.start, charging.stop)
+                });
+                self.refresh_battery();
+                match result {
+                    Ok(()) => {
+                        if let Some(Ok((enabled, start, stop, _, _))) = &self.battery_status {
+                            if (*enabled, *start, *stop)
+                                != (charging.enabled, charging.start, charging.stop)
+                            {
+                                failures
+                                    .push("charging limits were not confirmed by firmware".into());
+                            }
                         }
                     }
+                    Err(error) => failures.push(format!("charging limits ({error})")),
                 }
-                Err(error) => failures.push(format!("charging limits ({error})")),
+            } else {
+                failures.push("charging limits (not enabled for this model)".into());
             }
         }
 
@@ -492,16 +587,27 @@ impl ControlCenter {
                     Err(error) => failures.push(format!("color theme ({error})")),
                 }
             }
-            if app.inactivity_timeout_seconds != self.idle_timeout_seconds {
-                self.apply_timeout(app.inactivity_timeout_seconds);
-                if app.inactivity_timeout_seconds != self.idle_timeout_seconds {
-                    failures.push("keyboard inactivity timeout could not be saved".into());
+            if !self.hardware_capabilities.rgb_keyboard {
+                if app.inactivity_timeout_seconds != self.idle_timeout_seconds
+                    || app.keep_off_after_timeout != self.keep_off_after_timeout
+                {
+                    failures
+                        .push("keyboard inactivity settings (not available on this device)".into());
                 }
-            }
-            if app.keep_off_after_timeout != self.keep_off_after_timeout {
-                self.apply_keep_off_after_timeout(app.keep_off_after_timeout);
+            } else {
+                if app.inactivity_timeout_seconds != self.idle_timeout_seconds {
+                    self.apply_timeout(app.inactivity_timeout_seconds);
+                    if app.inactivity_timeout_seconds != self.idle_timeout_seconds {
+                        failures.push("keyboard inactivity timeout could not be saved".into());
+                    }
+                }
                 if app.keep_off_after_timeout != self.keep_off_after_timeout {
-                    failures.push("keyboard keep-off-after-timeout setting could not be saved".into());
+                    self.apply_keep_off_after_timeout(app.keep_off_after_timeout);
+                    if app.keep_off_after_timeout != self.keep_off_after_timeout {
+                        failures.push(
+                            "keyboard keep-off-after-timeout setting could not be saved".into(),
+                        );
+                    }
                 }
             }
             if app.minimize_to_tray != self.minimize_to_tray {
@@ -519,7 +625,10 @@ impl ControlCenter {
         } else {
             self.notice(
                 false,
-                format!("Applied '{selected}' with some settings not changed: {}", failures.join(", ")),
+                format!(
+                    "Applied '{selected}' with some settings not changed: {}",
+                    failures.join(", ")
+                ),
             );
         }
     }
@@ -529,17 +638,21 @@ impl ControlCenter {
             return;
         }
         let previous = self.persist_system_controls;
-        let result = crate::system_controls::set_persistent(enabled, &self.system_control_status)
-            .and_then(|()| {
-                keyboard_idle::set_login_autostart(
-                    enabled
-                        || self.minimize_to_tray
-                        || self.idle_timeout_seconds > 0
-                        || self.effect_mode.is_active()
-                        || self.key_remap_settings.enabled
-                        || self.notification_preferences.any_enabled(),
-                )
-            });
+        let result = crate::system_controls::set_persistent(
+            enabled,
+            &self.system_control_status,
+            self.hardware_capabilities.system_switches,
+        )
+        .and_then(|()| {
+            keyboard_idle::set_login_autostart(
+                enabled
+                    || self.minimize_to_tray
+                    || self.idle_timeout_seconds > 0
+                    || self.effect_mode.is_active()
+                    || self.key_remap_settings.enabled
+                    || self.notification_preferences.any_enabled(),
+            )
+        });
         match result {
             Ok(()) => {
                 self.persist_system_controls = enabled;
@@ -549,7 +662,9 @@ impl ControlCenter {
                             self.tray_ready = true;
                             self.idle_controller = None;
                         }
-                        Err(error) => failures.push(format!("system-control startup service ({error})")),
+                        Err(error) => {
+                            failures.push(format!("system-control startup service ({error})"))
+                        }
                     }
                 } else if !enabled
                     && !self.minimize_to_tray
@@ -566,6 +681,7 @@ impl ControlCenter {
                 let _ = crate::system_controls::set_persistent(
                     previous,
                     &self.system_control_status,
+                    self.hardware_capabilities.system_switches,
                 );
                 let _ = keyboard_idle::set_login_autostart(
                     previous
@@ -607,6 +723,13 @@ impl ControlCenter {
     }
 
     fn apply_timeout(&mut self, seconds: u32) {
+        if !self.hardware_capabilities.rgb_keyboard {
+            self.notice(
+                false,
+                "Keyboard inactivity control is unavailable on this device",
+            );
+            return;
+        }
         if seconds == self.idle_timeout_seconds {
             return;
         }
@@ -668,6 +791,13 @@ impl ControlCenter {
     }
 
     fn apply_keep_off_after_timeout(&mut self, enabled: bool) {
+        if !self.hardware_capabilities.rgb_keyboard {
+            self.notice(
+                false,
+                "Keyboard inactivity control is unavailable on this device",
+            );
+            return;
+        }
         if enabled == self.keep_off_after_timeout {
             return;
         }
@@ -759,7 +889,10 @@ impl ControlCenter {
         let bus = match libacercontrol::dbus::AcerControlDBus::new() {
             Ok(bus) => bus,
             Err(error) => {
-                self.notice(false, format!("Could not connect to the AcerCtl system service: {error}"));
+                self.notice(
+                    false,
+                    format!("Could not connect to the AcerCtl system service: {error}"),
+                );
                 return;
             }
         };
@@ -773,32 +906,47 @@ impl ControlCenter {
             }
             Err(error) => {
                 self.key_remap_device_status = error.clone();
-                self.notice(false, format!("Could not check the built-in keyboard: {error}"));
+                self.notice(
+                    false,
+                    format!("Could not check the built-in keyboard: {error}"),
+                );
                 return;
             }
         }
 
         if !self.tray_ready {
             if let Err(error) = keyboard_remap::begin_test_session() {
-                self.notice(false, format!("Could not prepare the safe test session: {error}"));
+                self.notice(
+                    false,
+                    format!("Could not prepare the safe test session: {error}"),
+                );
                 return;
             }
             if let Err(error) = instance::start_background_service() {
                 keyboard_remap::end_test_session();
-                self.notice(false, format!("The background service could not start the safe test session: {error}"));
+                self.notice(
+                    false,
+                    format!(
+                        "The background service could not start the safe test session: {error}"
+                    ),
+                );
                 return;
             }
             self.tray_ready = true;
             self.idle_controller = None;
         } else if let Err(error) = keyboard_remap::begin_test_session() {
-            self.notice(false, format!("Could not prepare the safe test session: {error}"));
+            self.notice(
+                false,
+                format!("Could not prepare the safe test session: {error}"),
+            );
             return;
         }
 
         match bus.start_key_remap_test(self.key_remap_settings.source_key, &targets) {
             Ok(()) => {
                 self.key_remap_test_started_at = Some(Instant::now());
-                self.key_remap_status = "Test active. Press the source key, then confirm within 10 seconds.".into();
+                self.key_remap_status =
+                    "Test active. Press the source key, then confirm within 10 seconds.".into();
                 self.last_key_remap_poll = Instant::now();
             }
             Err(error) => {
@@ -831,9 +979,15 @@ impl ControlCenter {
                 self.key_remap_test_started_at = None;
                 keyboard_remap::end_test_session();
                 self.key_remap_status = "Software remapping is active".into();
-                let autostart = keyboard_idle::set_login_autostart(self.background_service_required());
+                let autostart =
+                    keyboard_idle::set_login_autostart(self.background_service_required());
                 if let Err(error) = autostart {
-                    self.notice(false, format!("Mapping is active, but login startup could not be updated: {error}"));
+                    self.notice(
+                        false,
+                        format!(
+                            "Mapping is active, but login startup could not be updated: {error}"
+                        ),
+                    );
                 } else {
                     self.notice(true, "Key mapping confirmed and enabled");
                 }
@@ -879,9 +1033,7 @@ impl ControlCenter {
     fn refresh_key_remap(&mut self) {
         if let Ok(bus) = libacercontrol::dbus::AcerControlDBus::new() {
             if let Ok(status) = bus.key_remap_status() {
-                if self.key_remap_test_started_at.is_some()
-                    && !status.starts_with("Testing on ")
-                {
+                if self.key_remap_test_started_at.is_some() && !status.starts_with("Testing on ") {
                     self.key_remap_test_started_at = None;
                     keyboard_remap::end_test_session();
                     self.key_remap_settings = keyboard_remap::load_settings();
@@ -1034,16 +1186,23 @@ impl ControlCenter {
                 if page == Page::KeyRemapping {
                     self.refresh_key_remap();
                 }
-                if page == Page::Maintainers && self.maintainers.is_none() && !self.maintainers_loading {
+                if page == Page::Maintainers
+                    && self.maintainers.is_none()
+                    && !self.maintainers_loading
+                {
                     self.maintainers_loading = true;
-                    return iced::Task::perform(crate::maintainers::load(), Message::MaintainersLoaded);
+                    return iced::Task::perform(
+                        crate::maintainers::load(),
+                        Message::MaintainersLoaded,
+                    );
                 }
                 if page == Page::Battery {
                     self.refresh_battery();
                 }
                 if page == Page::Profiles {
                     self.refresh_battery();
-                    self.system_control_status = crate::system_controls::SystemControlState::default();
+                    self.system_control_status =
+                        crate::system_controls::SystemControlState::default();
                     self.last_system_control_sync = Instant::now();
                 }
                 // Temporarily hidden with the Performance Modes page:
@@ -1059,7 +1218,15 @@ impl ControlCenter {
                 self.maintainers = Some(result);
             }
             Message::SetFanMode(mode) => {
-                if mode == components::FanMode::Custom {
+                if !self.hardware_capabilities.fan_modes {
+                    self.notice(false, "Fan mode controls are unavailable on this model");
+                } else if matches!(
+                    mode,
+                    components::FanMode::AcerCtl | components::FanMode::Custom
+                ) && !self.hardware_capabilities.software_fan_curves
+                {
+                    self.notice(false, "Software fan curves are unavailable on this model");
+                } else if mode == components::FanMode::Custom {
                     self.fan_mode = mode;
                     self.notice(
                         true,
@@ -1074,25 +1241,28 @@ impl ControlCenter {
                         libacercontrol::dbus::AcerControlDBus::new().and_then(|bus| match mode {
                             components::FanMode::Auto => bus.set_fan_auto(),
                             components::FanMode::Max => bus.set_fan_max(),
-                            components::FanMode::AcerCtl => {
-                                bus.set_fan_curve(ACERCTL_FAN_CURVE)
-                            }
+                            components::FanMode::AcerCtl => bus.set_fan_curve(ACERCTL_FAN_CURVE),
                             components::FanMode::Custom => unreachable!(),
                         });
                     match result {
                         Ok(()) => {
                             self.fan_mode = mode;
                             self.fan_mode_confirmed = true;
+                            self.fan_mode_read_only = false;
+                            self.fan_mode_status_unknown = false;
                             self.fan_curve_active = mode == components::FanMode::AcerCtl;
                             if mode == components::FanMode::AcerCtl {
                                 self.fan_curve = ACERCTL_FAN_CURVE;
                             }
-                            self.notice(true, match mode {
-                                components::FanMode::Auto => "Firmware automatic fan applied",
-                                components::FanMode::Max => "Maximum fan applied",
-                                components::FanMode::AcerCtl => "AcerCtl fan curve applied",
-                                components::FanMode::Custom => unreachable!(),
-                            });
+                            self.notice(
+                                true,
+                                match mode {
+                                    components::FanMode::Auto => "Firmware automatic fan applied",
+                                    components::FanMode::Max => "Maximum fan applied",
+                                    components::FanMode::AcerCtl => "AcerCtl fan curve applied",
+                                    components::FanMode::Custom => unreachable!(),
+                                },
+                            );
                         }
                         Err(error) => self.notice(false, format!("Fan mode failed: {error}")),
                     }
@@ -1120,8 +1290,12 @@ impl ControlCenter {
                 }
             }
             Message::ApplyFanCurve => {
-                let result = libacercontrol::dbus::AcerControlDBus::new()
-                    .and_then(|bus| bus.set_fan_curve(self.fan_curve));
+                let result = if self.hardware_capabilities.software_fan_curves {
+                    libacercontrol::dbus::AcerControlDBus::new()
+                        .and_then(|bus| bus.set_fan_curve(self.fan_curve))
+                } else {
+                    Err("software fan curves are unavailable on this model".into())
+                };
                 match result {
                     Ok(()) => {
                         self.fan_curve_active = true;
@@ -1175,12 +1349,32 @@ impl ControlCenter {
             }
             Message::SelectBuiltInPreset(preset) => {
                 self.selected_builtin_preset = preset;
-                self.builtin_apply_selection = app_profiles::PresetApplySelection::available_for(
-                    &preset.preset(),
-                );
+                self.builtin_apply_selection =
+                    app_profiles::PresetApplySelection::available_for(&preset.preset());
+                let selected = preset.preset();
+                if !self.hardware_capabilities.fan_modes
+                    || selected.fan.as_ref().is_some_and(|fan| {
+                        fan.mode == app_profiles::FanMode::Custom
+                            && !self.hardware_capabilities.software_fan_curves
+                    })
+                {
+                    self.builtin_apply_selection.cooling = false;
+                }
+                if !self.hardware_capabilities.flexicharger {
+                    self.builtin_apply_selection.charging = false;
+                }
+                if !self.hardware_capabilities.rgb_keyboard {
+                    self.builtin_apply_selection.keyboard = false;
+                }
             }
             Message::SetBuiltInPresetSection(section, enabled) => {
-                self.builtin_apply_selection.set(section, enabled);
+                if section == app_profiles::PresetSection::Keyboard
+                    && !self.hardware_capabilities.rgb_keyboard
+                {
+                    self.notice(false, "Keyboard lighting is unavailable on this device");
+                } else {
+                    self.builtin_apply_selection.set(section, enabled);
+                }
             }
             Message::ApplyBuiltInPreset(preset) => {
                 let preset = self.builtin_apply_selection.filter(preset.preset());
@@ -1286,6 +1480,21 @@ impl ControlCenter {
                     },
                 };
             }
+            Message::SetBatteryHealthMode(enabled) => {
+                let result = libacercontrol::dbus::AcerControlDBus::new()
+                    .and_then(|bus| bus.set_battery_health_mode(enabled));
+                self.refresh_battery();
+                self.battery_health_mode_apply_status = match result {
+                    Err(error) => format!("Battery health mode change failed: {error}."),
+                    Ok(()) => match &self.battery_health_mode_status {
+                        Some(Ok(current)) if *current == enabled => {
+                            "Firmware confirmed the battery health mode.".into()
+                        }
+                        Some(Ok(_)) => "Firmware reported a different battery health mode.".into(),
+                        _ => String::new(),
+                    },
+                };
+            }
             // Temporarily hidden with the Performance Modes page:
             // Message::RefreshPerformance => {
             //     self.performance_status = Some(
@@ -1298,6 +1507,15 @@ impl ControlCenter {
                 self.last_system_control_sync = Instant::now();
             }
             Message::ToggleSystemControl(id) => {
+                if !self.hardware_capabilities.system_switches
+                    && matches!(id.as_str(), "camera" | "touchpad")
+                {
+                    self.notice(
+                        false,
+                        "Camera and touchpad switches are unavailable on this model",
+                    );
+                    return Task::none();
+                }
                 let current = match id.as_str() {
                     "camera" => self.system_control_status.camera.clone(),
                     "touchpad" => self.system_control_status.touchpad.clone(),
@@ -1308,7 +1526,10 @@ impl ControlCenter {
                     Ok(()) => {
                         self.system_control_status =
                             crate::system_controls::SystemControlState::default();
-                        match crate::system_controls::save_persistent_state(&self.system_control_status) {
+                        match crate::system_controls::save_persistent_state(
+                            &self.system_control_status,
+                            self.hardware_capabilities.system_switches,
+                        ) {
                             Ok(()) => {
                                 let label = match id.as_str() {
                                     "camera" => "Camera",
@@ -1326,17 +1547,21 @@ impl ControlCenter {
             }
             Message::PersistSystemControlsChanged(enabled) => {
                 let previous = self.persist_system_controls;
-                match crate::system_controls::set_persistent(enabled, &self.system_control_status)
-                    .and_then(|()| {
-                        keyboard_idle::set_login_autostart(
-                            enabled
-                                || self.minimize_to_tray
-                                || self.idle_timeout_seconds > 0
-                                || self.effect_mode.is_active()
-                                || self.key_remap_settings.enabled
-                                || self.notification_preferences.any_enabled(),
-                        )
-                    }) {
+                match crate::system_controls::set_persistent(
+                    enabled,
+                    &self.system_control_status,
+                    self.hardware_capabilities.system_switches,
+                )
+                .and_then(|()| {
+                    keyboard_idle::set_login_autostart(
+                        enabled
+                            || self.minimize_to_tray
+                            || self.idle_timeout_seconds > 0
+                            || self.effect_mode.is_active()
+                            || self.key_remap_settings.enabled
+                            || self.notification_preferences.any_enabled(),
+                    )
+                }) {
                     Ok(()) => {
                         self.persist_system_controls = enabled;
                         if enabled && !self.tray_ready {
@@ -1369,6 +1594,7 @@ impl ControlCenter {
                         let _ = crate::system_controls::set_persistent(
                             previous,
                             &self.system_control_status,
+                            self.hardware_capabilities.system_switches,
                         );
                         let _ = keyboard_idle::set_login_autostart(
                             previous
@@ -1403,8 +1629,7 @@ impl ControlCenter {
                 match result {
                     Ok(release) => {
                         let body = release.body.clone().unwrap_or_default();
-                        self.release_notes_items =
-                            iced::widget::markdown::parse(&body).collect();
+                        self.release_notes_items = iced::widget::markdown::parse(&body).collect();
                         let body_is_empty = body.trim().is_empty();
                         self.release_notes = Some(release);
                         self.release_notes_status = if body_is_empty {
@@ -1520,14 +1745,14 @@ impl ControlCenter {
                     };
                     self.animation_mode_confirmed = true;
                     self.rainbow_started =
-                        (effect_settings.mode == keyboard_effect::Mode::Rainbow)
-                            .then(Instant::now);
+                        (effect_settings.mode == keyboard_effect::Mode::Rainbow).then(Instant::now);
                     self.display_sync_color = None;
                 }
                 self.display_sync_saturation = effect_settings.saturation_offset;
                 self.rainbow_speed_offset = effect_settings.rainbow_speed_offset;
                 let effect_status = keyboard_effect::load_status();
-                self.display_sync_color = if self.effect_mode == keyboard_effect::Mode::DisplaySync {
+                self.display_sync_color = if self.effect_mode == keyboard_effect::Mode::DisplaySync
+                {
                     effect_status.color
                 } else {
                     None
@@ -1589,6 +1814,34 @@ impl ControlCenter {
                                 self.fan_mode_confirmed = true;
                             }
                             self.fan_curve_active = active;
+                        }
+                        if !self.hardware_capabilities.software_fan_curves
+                            && let Ok(status) = bus.fan_mode_status()
+                        {
+                            match status {
+                                0 => {
+                                    self.fan_mode = components::FanMode::Auto;
+                                    self.fan_mode_confirmed = true;
+                                    self.fan_mode_read_only = false;
+                                    self.fan_mode_status_unknown = false;
+                                }
+                                1 => {
+                                    self.fan_mode = components::FanMode::Max;
+                                    self.fan_mode_confirmed = true;
+                                    self.fan_mode_read_only = false;
+                                    self.fan_mode_status_unknown = false;
+                                }
+                                2 | 3 => {
+                                    self.fan_mode_confirmed = false;
+                                    self.fan_mode_read_only = true;
+                                    self.fan_mode_status_unknown = false;
+                                }
+                                _ => {
+                                    self.fan_mode_confirmed = false;
+                                    self.fan_mode_read_only = true;
+                                    self.fan_mode_status_unknown = true;
+                                }
+                            }
                         }
                     }
                     self.last_fan_curve_sync = Instant::now();
@@ -1680,9 +1933,21 @@ impl ControlCenter {
     }
 
     fn refresh_battery(&mut self) {
+        self.battery_details = crate::battery::read_details();
+        self.battery_health_mode_status = if self.hardware_capabilities.battery_health_mode {
+            Some(
+                libacercontrol::dbus::AcerControlDBus::new()
+                    .and_then(|bus| bus.battery_health_mode()),
+            )
+        } else {
+            None
+        };
+        if !self.hardware_capabilities.flexicharger {
+            self.battery_status = None;
+            return;
+        }
         let result =
             libacercontrol::dbus::AcerControlDBus::new().and_then(|bus| bus.flexicharger_status());
-        self.battery_details = crate::battery::read_details();
         if let Ok((enabled, start, stop, starts, stops)) = &result {
             self.battery_custom = *enabled;
             self.battery_start = if starts.contains(start) {
@@ -1701,6 +1966,9 @@ impl ControlCenter {
     }
 
     fn apply_keyboard_color_change(&mut self) {
+        if !self.hardware_capabilities.rgb_keyboard {
+            return;
+        }
         if self.effect_mode.is_active() {
             let mut settings = keyboard_effect::load_settings();
             settings.mode = self.effect_mode;
@@ -1710,7 +1978,10 @@ impl ControlCenter {
                 to_u8(self.color.b),
             );
             if let Err(error) = keyboard_effect::save_settings(settings) {
-                self.notice(false, format!("Could not save the keyboard effect color: {error}"));
+                self.notice(
+                    false,
+                    format!("Could not save the keyboard effect color: {error}"),
+                );
             }
             return;
         }
@@ -1719,6 +1990,9 @@ impl ControlCenter {
     }
 
     fn apply_keyboard_settings(&mut self) {
+        if !self.hardware_capabilities.rgb_keyboard {
+            return;
+        }
         if !self.apply_effect_mode(keyboard_effect::Mode::Off) {
             return;
         }

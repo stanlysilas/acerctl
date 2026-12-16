@@ -16,6 +16,15 @@ of desktop environment settings APIs. If the hardware switch, radio interface,
 or required device permission is missing, AcerCtl shows the control as
 Unavailable rather than guessing at a desktop-specific setting.
 
+For the experimental Aspire 7 A715-79G support, Acer camera/touchpad EC writes
+are disabled because they have not been verified; Linux airplane mode remains
+available. Saved camera/touchpad states from another model are skipped at
+startup.
+
+For experimental Nitro/Predator support through Linuwu-Sense, Acer camera and
+touchpad writes are disabled. Linux airplane mode remains available through
+`rfkill`; saved Acer switch settings are not restored on those models.
+
 Packaged installations grant the `acercontrol` group access to the device
 interfaces. Log out and back in after first installation so updated group
 membership takes effect.

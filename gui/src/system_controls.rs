@@ -35,7 +35,10 @@ impl Default for SystemControlState {
 }
 
 pub(crate) fn toggle(id: &str, enabled: bool) -> Result<(), String> {
-    log::info!("Changing system control {id} to {}", if enabled { "on" } else { "off" });
+    log::info!(
+        "Changing system control {id} to {}",
+        if enabled { "on" } else { "off" }
+    );
     let result = match id {
         "camera" => set_camera(enabled),
         "touchpad" => set_touchpad(enabled),
@@ -53,15 +56,21 @@ pub(crate) fn persistent_enabled() -> bool {
     persistence_path().exists()
 }
 
-pub(crate) fn set_persistent(enabled: bool, state: &SystemControlState) -> Result<(), String> {
+pub(crate) fn set_persistent(
+    enabled: bool,
+    state: &SystemControlState,
+    allow_acer_switches: bool,
+) -> Result<(), String> {
     let path = persistence_path();
     if enabled {
         let mut values = String::new();
-        if let Ok(value) = &state.camera {
-            values.push_str(&format!("camera={value}\n"));
-        }
-        if let Ok(value) = &state.touchpad {
-            values.push_str(&format!("touchpad={value}\n"));
+        if allow_acer_switches {
+            if let Ok(value) = &state.camera {
+                values.push_str(&format!("camera={value}\n"));
+            }
+            if let Ok(value) = &state.touchpad {
+                values.push_str(&format!("touchpad={value}\n"));
+            }
         }
         if let Ok(value) = &state.airplane {
             values.push_str(&format!("airplane={value}\n"));
@@ -82,14 +91,17 @@ pub(crate) fn set_persistent(enabled: bool, state: &SystemControlState) -> Resul
     Ok(())
 }
 
-pub(crate) fn save_persistent_state(state: &SystemControlState) -> Result<(), String> {
+pub(crate) fn save_persistent_state(
+    state: &SystemControlState,
+    allow_acer_switches: bool,
+) -> Result<(), String> {
     if persistent_enabled() {
-        set_persistent(true, state)?;
+        set_persistent(true, state, allow_acer_switches)?;
     }
     Ok(())
 }
 
-pub(crate) fn apply_persistent() -> Result<(), String> {
+pub(crate) fn apply_persistent(allow_acer_switches: bool) -> Result<(), String> {
     let contents = std::fs::read_to_string(persistence_path()).map_err(|e| e.to_string())?;
     let mut failures = Vec::new();
     for line in contents.lines() {
@@ -101,6 +113,10 @@ pub(crate) fn apply_persistent() -> Result<(), String> {
             "false" => false,
             _ => continue,
         };
+        if !allow_acer_switches && matches!(id, "camera" | "touchpad") {
+            log::debug!("Skipping saved Acer EC switch {id}; it is not enabled for this model");
+            continue;
+        }
         if let Err(error) = toggle(id, enabled) {
             failures.push(format!("{id}: {error}"));
         }
@@ -166,8 +182,7 @@ fn set_camera(enabled: bool) -> Result<(), String> {
 }
 
 fn read_touchpad() -> Result<bool, String> {
-    acer_switch(R_TOUCHPAD)
-        .map_err(|error| format!("Touchpad status unavailable: {error}"))
+    acer_switch(R_TOUCHPAD).map_err(|error| format!("Touchpad status unavailable: {error}"))
 }
 
 fn set_touchpad(enabled: bool) -> Result<(), String> {
@@ -236,8 +251,9 @@ fn set_airplane(enabled: bool) -> Result<(), String> {
         return Err("The hardware wireless switch is active.".into());
     }
 
-    write_rfkill_all(enabled)
-        .map_err(|error| format!("Could not update wireless radio state through rfkill: {error}"))?;
+    write_rfkill_all(enabled).map_err(|error| {
+        format!("Could not update wireless radio state through rfkill: {error}")
+    })?;
 
     let states = radio_states()?;
     let all_blocked = states.iter().all(|state| state.soft_blocked);

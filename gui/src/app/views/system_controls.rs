@@ -9,29 +9,37 @@ use super::super::{ControlCenter, Message};
 
 impl ControlCenter {
     pub(super) fn system_controls_view(&self) -> Element<'_, Message> {
-        let controls = [
-            ("camera", "Camera", &self.system_control_status.camera),
-            ("touchpad", "Touchpad", &self.system_control_status.touchpad),
-            (
-                "airplane",
-                "Airplane mode",
-                &self.system_control_status.airplane,
-            ),
-        ];
+        let mut controls = vec![(
+            "airplane",
+            "Airplane mode",
+            &self.system_control_status.airplane,
+        )];
+        if self.hardware_capabilities.system_switches {
+            controls.insert(
+                0,
+                ("touchpad", "Touchpad", &self.system_control_status.touchpad),
+            );
+            controls.insert(0, ("camera", "Camera", &self.system_control_status.camera));
+        }
+        let persistence_hint = if self.hardware_capabilities.system_switches {
+            "Reapply the current camera, touchpad, and airplane mode states when you sign in."
+        } else {
+            "Only the Linux airplane-mode setting is saved here. Camera and touchpad switches are unavailable on this model."
+        };
         let persistence = panel(
             column![
-                text("Restore at login")
-                    .size(14)
-                    .style(theme::text_style),
+                text("Restore at login").size(14).style(theme::text_style),
                 checkbox(self.persist_system_controls)
-                    .label("Keep these system controls across reboots")
+                    .label(if self.hardware_capabilities.system_switches {
+                        "Keep these system controls across reboots"
+                    } else {
+                        "Keep Airplane mode across reboots"
+                    })
                     .style(components::primary_checkbox_style)
                     .on_toggle(Message::PersistSystemControlsChanged),
-                text(
-                    "Reapply the current camera, touchpad, and airplane mode states when you sign in."
-                )
-                .size(12)
-                .style(theme::muted_text_style),
+                text(persistence_hint)
+                    .size(12)
+                    .style(theme::muted_text_style),
             ]
             .spacing(9),
         );
@@ -39,7 +47,11 @@ impl ControlCenter {
             row![
                 column![
                     components::section_title("System controls"),
-                    components::section_hint("Fn-key changes are reflected here when the desktop reports their state.")
+                    components::section_hint(if self.hardware_capabilities.system_switches {
+                        "Fn-key changes are reflected here when the desktop reports their state."
+                    } else {
+                        "Camera and touchpad EC switches are not enabled for this model. Airplane mode uses the Linux rfkill interface."
+                    })
                 ]
                 .spacing(5),
                 iced::widget::Space::new().width(Fill),
@@ -89,9 +101,6 @@ impl ControlCenter {
             content = content.push(panel(entry));
         }
 
-        column![persistence, content]
-            .spacing(14)
-            .width(Fill)
-            .into()
+        column![persistence, content].spacing(14).width(Fill).into()
     }
 }

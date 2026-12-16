@@ -35,14 +35,23 @@ impl ControlCenter {
         let mut content = column![].spacing(14).width(Fill);
 
         if self.battery_details.is_empty() {
-            content = content.push(empty_battery_card());
+            content = content.push(empty_battery_card(
+                self.hardware_capabilities.flexicharger,
+                self.hardware_capabilities.battery_health_mode,
+            ));
         } else {
             for battery in &self.battery_details {
                 content = content.push(battery_summary(battery));
             }
         }
 
-        content = content.push(flexicharger_panel(self));
+        if self.hardware_capabilities.battery_health_mode {
+            content = content.push(battery_health_mode_panel(self));
+        }
+
+        if self.hardware_capabilities.flexicharger {
+            content = content.push(flexicharger_panel(self));
+        }
 
         for battery in &self.battery_details {
             content = content.push(
@@ -61,6 +70,83 @@ impl ControlCenter {
 
         content.into()
     }
+}
+
+fn battery_health_mode_panel(app: &ControlCenter) -> Element<'_, Message> {
+    let mut content = column![
+        row![
+            column![
+                components::section_title("Battery health mode"),
+                components::section_hint(
+                    "Firmware-managed charging behavior exposed by this laptop's battery driver."
+                ),
+            ]
+            .spacing(5),
+            iced::widget::Space::new().width(Fill),
+            components::compact_action_icon_button(
+                "rotate",
+                "Refresh",
+                Some(Message::RefreshBattery),
+            ),
+        ]
+        .width(Fill)
+        .align_y(Alignment::Center),
+    ]
+    .spacing(12);
+
+    match &app.battery_health_mode_status {
+        Some(Ok(enabled)) => {
+            content = content.push(
+                row![
+                    metric_tile(
+                        "Current mode",
+                        if *enabled {
+                            "Long Life".to_owned()
+                        } else {
+                            "Standard".to_owned()
+                        },
+                        "Reported by the kernel battery driver",
+                        *enabled,
+                    ),
+                    surface_card(
+                        checkbox(*enabled)
+                            .label("Use Long Life mode")
+                            .size(14)
+                            .style(components::primary_checkbox_style)
+                            .on_toggle(Message::SetBatteryHealthMode),
+                        14,
+                    )
+                    .width(Fill),
+                ]
+                .spacing(10)
+                .width(Fill),
+            );
+        }
+        Some(Err(error)) => {
+            content = content.push(
+                text(format!("Could not read battery health mode: {error}"))
+                    .size(12)
+                    .style(theme::muted_text_style),
+            );
+        }
+        None => {
+            content = content.push(
+                text("Battery health mode has not been read yet.")
+                    .size(12)
+                    .style(theme::muted_text_style),
+            );
+        }
+    }
+
+    if !app.battery_health_mode_apply_status.is_empty() {
+        content = content.push(
+            text(&app.battery_health_mode_apply_status)
+                .size(11)
+                .style(theme::muted_text_style),
+        );
+    }
+
+    panel(content).into()
 }
 
 fn battery_summary(battery: &BatteryDetails) -> Element<'_, Message> {
@@ -325,7 +411,15 @@ fn detail_group<'a>(
     .into()
 }
 
-fn empty_battery_card() -> Element<'static, Message> {
+fn empty_battery_card(
+    flexicharger_available: bool,
+    battery_health_mode_available: bool,
+) -> Element<'static, Message> {
+    let hint = if flexicharger_available || battery_health_mode_available {
+        "Firmware charging controls remain available below when this laptop exposes them."
+    } else {
+        "Battery telemetry is read-only on this model."
+    };
     surface_card(
         column![
             row![
@@ -337,9 +431,7 @@ fn empty_battery_card() -> Element<'static, Message> {
             text("No battery readings are available from Linux right now.")
                 .size(13)
                 .style(theme::text_style),
-            components::section_hint(
-                "The firmware charging control remains available below if this laptop reports FlexiCharger status."
-            ),
+            components::section_hint(hint),
         ]
         .spacing(9),
         18,

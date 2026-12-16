@@ -94,6 +94,15 @@ static AcerHardwarePlatform identify_platform(
     if (!info)
         return ACER_HARDWARE_UNKNOWN;
 
+    /* Require the complete device identity so similar Aspire models cannot
+     * inherit these hardware controls. */
+    if (!strcasecmp(info->vendor, "Acer") &&
+        is_clevo_interface(info) &&
+        (!strcasecmp(info->product_name, "A715-79G") ||
+         !strcasecmp(info->product_name, "Aspire A715-79G")) &&
+        !strcasecmp(info->board_name, "AlgAl15g53"))
+        return ACER_HARDWARE_ASPIRE_7;
+
     if (is_acer_vendor(info) && is_clevo_interface(info) &&
         (!strcasecmp(info->product_name, "Acer ALG AL15G-52") ||
          !strcasecmp(info->product_name, "Acer ALG AL15G-53")))
@@ -187,6 +196,9 @@ const char *acer_hardware_platform_name(
     switch (platform) {
     case ACER_HARDWARE_CLEVO_DCHU:
         return "Clevo DCHU";
+
+    case ACER_HARDWARE_ASPIRE_7:
+        return "Aspire 7 A715-79G";
 
     case ACER_HARDWARE_UNKNOWN:
     default:

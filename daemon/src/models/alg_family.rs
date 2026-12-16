@@ -3,7 +3,7 @@ use crate::backend::{HardwareBackend, HardwareCapabilities, PerformanceModeStatu
 use crate::ffi;
 use crate::models::flexicharger;
 use crate::models::performance;
-use crate::state::{StateStore, UserState, DEFAULT_FAN_CURVE};
+use crate::state::{DEFAULT_FAN_CURVE, StateStore, UserState};
 use crate::sysfs::SysfsBackend;
 
 use std::os::raw::c_int;
@@ -20,14 +20,61 @@ pub struct AlgFamilyBackend {
     saved_brightness: AtomicU8,
     fan_max: AtomicBool,
     fan_curve: AtomicBool,
+    fan_modes_available: AtomicBool,
     fan_control_lock: Mutex<()>,
     fan_curve_points: Mutex<Option<[u8; 8]>>,
     animation_thread: Mutex<Option<JoinHandle<()>>>,
     state: StateStore,
+    policy: BackendPolicy,
+}
+
+#[derive(Clone, Copy)]
+struct BackendPolicy {
+    fan_modes: bool,
+    experimental_fan_modes: bool,
+    software_fan_curves: bool,
+    flexicharger: bool,
+    system_switches: bool,
+    performance_modes: bool,
+    force_auto_on_startup: bool,
+}
+
+impl BackendPolicy {
+    fn alg_family() -> Self {
+        Self {
+            fan_modes: true,
+            experimental_fan_modes: false,
+            software_fan_curves: true,
+            flexicharger: true,
+            system_switches: true,
+            performance_modes: true,
+            force_auto_on_startup: false,
+        }
+    }
+
+    fn aspire7() -> Self {
+        Self {
+            fan_modes: true,
+            experimental_fan_modes: true,
+            software_fan_curves: false,
+            flexicharger: false,
+            system_switches: false,
+            performance_modes: false,
+            force_auto_on_startup: true,
+        }
+    }
 }
 
 impl AlgFamilyBackend {
     pub fn new() -> Result<Self, String> {
+        Self::new_with_policy(BackendPolicy::alg_family())
+    }
+
+    pub fn new_aspire7() -> Result<Self, String> {
+        Self::new_with_policy(BackendPolicy::aspire7())
+    }
+
+    fn new_with_policy(policy: BackendPolicy) -> Result<Self, String> {
         let context = unsafe { ffi::acer_open() };
 
         if context.is_null() {
@@ -37,13 +84,9 @@ impl AlgFamilyBackend {
         let inner = SysfsBackend::new();
         let state = StateStore::new()?;
 
-        let color = inner
-            .get_keyboard_color()
-            .unwrap_or((255, 255, 255));
+        let color = inner.get_keyboard_color().unwrap_or((255, 255, 255));
 
-        let brightness = inner
-            .get_keyboard_brightness()
-            .unwrap_or(100);
+        let brightness = inner.get_keyboard_brightness().unwrap_or(100);
 
         let saved = match state.load() {
             Ok(saved) => saved,
@@ -52,7 +95,8 @@ impl AlgFamilyBackend {
                 None
             }
         };
-        let restored = saved.unwrap_or_else(|| UserState::defaults(color.0, color.1, color.2, brightness));
+        let restored =
+            saved.unwrap_or_else(|| UserState::defaults(color.0, color.1, color.2, brightness));
 
         if saved.is_some() {
             let _ = inner.set_keyboard_color(restored.r, restored.g, restored.b);
@@ -65,15 +109,24 @@ impl AlgFamilyBackend {
             current_color: Arc::new(Mutex::new((restored.r, restored.g, restored.b))),
             animation_running: Arc::new(AtomicBool::new(false)),
             saved_brightness: AtomicU8::new(restored.brightness),
-            fan_max: AtomicBool::new(restored.fan_max),
+            fan_max: AtomicBool::new(!policy.force_auto_on_startup && restored.fan_max),
             fan_curve: AtomicBool::new(false),
+            fan_modes_available: AtomicBool::new(policy.fan_modes),
             fan_control_lock: Mutex::new(()),
             fan_curve_points: Mutex::new(Some(restored.fan_curve_points)),
             animation_thread: Mutex::new(None),
             state,
+            policy,
         };
 
-        if saved.is_some() {
+        if policy.force_auto_on_startup {
+            if let Err(error) = backend.set_fan_auto() {
+                backend.fan_modes_available.store(false, Ordering::Relaxed);
+                eprintln!(
+                    "Could not set Aspire 7 firmware fans to Automatic at startup; experimental fan controls are disabled: {error}"
+                );
+            }
+        } else if saved.is_some() {
             let fan_result = if restored.fan_curve {
                 backend.set_fan_curve(restored.fan_curve_points)
             } else if restored.fan_max {
@@ -98,8 +151,7 @@ impl AlgFamilyBackend {
     }
 
     fn stop_animation_internal(&self) {
-        self.animation_running
-            .store(false, Ordering::SeqCst);
+        self.animation_running.store(false, Ordering::SeqCst);
 
         if let Ok(mut handle) = self.animation_thread.lock() {
             if let Some(thread) = handle.take() {
@@ -112,9 +164,7 @@ impl AlgFamilyBackend {
         let color = self
             .current_color
             .lock()
-            .map_err(|_| {
-                "Failed to lock keyboard color state".to_string()
-            })?;
+            .map_err(|_| "Failed to lock keyboard color state".to_string())?;
 
         self.state.save(UserState {
             r: color.0,
@@ -132,10 +182,7 @@ impl AlgFamilyBackend {
         })
     }
 
-    fn scale_color(
-        color: (u8, u8, u8),
-        intensity: u8,
-    ) -> (u8, u8, u8) {
+    fn scale_color(color: (u8, u8, u8), intensity: u8) -> (u8, u8, u8) {
         let scale = intensity as u16;
 
         (
@@ -154,13 +201,14 @@ impl AlgFamilyBackend {
         let cpu_temp = self.get_cpu_temperature()?;
         let gpu_temp = self.get_gpu_temperature()?;
         if cpu_temp >= 90 {
-            return Err(format!("CPU is {cpu_temp}°C; custom fan control is disabled at 90°C"));
+            return Err(format!(
+                "CPU is {cpu_temp}°C; custom fan control is disabled at 90°C"
+            ));
         }
         let cpu_duty = curve_duty(&points[0..4], cpu_temp);
         let gpu_duty = curve_duty(&points[4..8], gpu_temp);
-        let result = unsafe {
-            ffi::acer_fan_set_manual(self.context, cpu_duty as c_int, gpu_duty as c_int)
-        };
+        let result =
+            unsafe { ffi::acer_fan_set_manual(self.context, cpu_duty as c_int, gpu_duty as c_int) };
         if result < 0 {
             return Err(format!("Manual fan command failed ({result})"));
         }
@@ -170,11 +218,12 @@ impl AlgFamilyBackend {
 
 impl Drop for AlgFamilyBackend {
     fn drop(&mut self) {
-        self.animation_running
-            .store(false, Ordering::SeqCst);
+        self.animation_running.store(false, Ordering::SeqCst);
 
         if self.fan_curve.load(Ordering::Relaxed) && !self.context.is_null() {
-            unsafe { ffi::acer_fan_manual_auto(self.context); }
+            unsafe {
+                ffi::acer_fan_manual_auto(self.context);
+            }
         }
 
         if let Ok(mut handle) = self.animation_thread.lock() {
@@ -196,18 +245,26 @@ unsafe impl Sync for AlgFamilyBackend {}
 
 impl Default for AlgFamilyBackend {
     fn default() -> Self {
-        Self::new()
-            .expect("Failed to initialize ALG family backend")
+        Self::new().expect("Failed to initialize ALG family backend")
     }
 }
 
 impl HardwareBackend for AlgFamilyBackend {
     fn capabilities(&self) -> HardwareCapabilities {
+        let fan_modes = self.fan_modes_available.load(Ordering::Relaxed);
         HardwareCapabilities {
             rgb_keyboard: true,
+            experimental_rgb_keyboard: false,
             rgb_animations: true,
             breathing: true,
             wave: false,
+            fan_modes,
+            experimental_fan_modes: fan_modes && self.policy.experimental_fan_modes,
+            software_fan_curves: fan_modes && self.policy.software_fan_curves,
+            flexicharger: self.policy.flexicharger,
+            battery_health_mode: false,
+            system_switches: self.policy.system_switches,
+            performance_modes: self.policy.performance_modes,
         }
     }
 
@@ -219,10 +276,7 @@ impl HardwareBackend for AlgFamilyBackend {
         self.inner.get_keyboard_brightness()
     }
 
-    fn set_keyboard_brightness(
-        &self,
-        value: u8,
-    ) -> Result<(), String> {
+    fn set_keyboard_brightness(&self, value: u8) -> Result<(), String> {
         self.stop_animation_internal();
 
         let color = self
@@ -239,28 +293,18 @@ impl HardwareBackend for AlgFamilyBackend {
         self.save_current_state()
     }
 
-    fn set_keyboard_brightness_transient(
-        &self,
-        value: u8,
-    ) -> Result<(), String> {
+    fn set_keyboard_brightness_transient(&self, value: u8) -> Result<(), String> {
         self.inner.set_keyboard_brightness(value)
     }
 
-    fn get_keyboard_color(
-        &self,
-    ) -> Result<(u8, u8, u8), String> {
+    fn get_keyboard_color(&self) -> Result<(u8, u8, u8), String> {
         self.current_color
             .lock()
             .map(|color| *color)
             .map_err(|_| "Failed to lock keyboard color state".to_string())
     }
 
-    fn set_keyboard_color(
-        &self,
-        r: u8,
-        g: u8,
-        b: u8,
-    ) -> Result<(), String> {
+    fn set_keyboard_color(&self, r: u8, g: u8, b: u8) -> Result<(), String> {
         self.stop_animation_internal();
 
         self.inner.set_keyboard_color(r, g, b)?;
@@ -269,10 +313,7 @@ impl HardwareBackend for AlgFamilyBackend {
             let mut color = self
                 .current_color
                 .lock()
-                .map_err(|_| {
-                    "Failed to lock keyboard color state"
-                        .to_string()
-                })?;
+                .map_err(|_| "Failed to lock keyboard color state".to_string())?;
 
             *color = (r, g, b);
         }
@@ -290,12 +331,7 @@ impl HardwareBackend for AlgFamilyBackend {
     fn get_cpu_temperature(&self) -> Result<i32, String> {
         let mut temperature: c_int = 0;
 
-        let result = unsafe {
-            ffi::acer_cpu_temperature(
-                self.context,
-                &mut temperature,
-            )
-        };
+        let result = unsafe { ffi::acer_cpu_temperature(self.context, &mut temperature) };
 
         if result >= 0 && temperature > 0 {
             return Ok(temperature);
@@ -309,12 +345,7 @@ impl HardwareBackend for AlgFamilyBackend {
     fn get_gpu_temperature(&self) -> Result<i32, String> {
         let mut temperature: c_int = 0;
 
-        let result = unsafe {
-            ffi::acer_gpu_temperature(
-                self.context,
-                &mut temperature,
-            )
-        };
+        let result = unsafe { ffi::acer_gpu_temperature(self.context, &mut temperature) };
 
         if result >= 0 && temperature > 0 {
             return Ok(temperature);
@@ -350,14 +381,23 @@ impl HardwareBackend for AlgFamilyBackend {
     }
 
     fn get_flexicharger_status(&self) -> Result<(bool, u8, u8, Vec<u8>, Vec<u8>), String> {
+        if !self.policy.flexicharger {
+            return Err("FlexiCharger is disabled for this hardware model".into());
+        }
         flexicharger::read_status()
     }
 
     fn set_flexicharger_limits(&self, enabled: bool, start: u8, stop: u8) -> Result<(), String> {
+        if !self.policy.flexicharger {
+            return Err("FlexiCharger writes are disabled for this hardware model".into());
+        }
         flexicharger::write_limits(enabled, start, stop)
     }
 
     fn get_performance_mode(&self) -> Result<Option<u8>, String> {
+        if !self.policy.performance_modes {
+            return Err("Performance status is disabled for this hardware model".into());
+        }
         performance::read_status()
     }
 
@@ -377,16 +417,18 @@ impl HardwareBackend for AlgFamilyBackend {
     }
 
     fn set_fan_max(&self) -> Result<(), String> {
-        let _control = self.fan_control_lock.lock().map_err(|_| "Fan control lock failed".to_string())?;
+        if !self.fan_modes_available.load(Ordering::Relaxed) {
+            return Err("Fan mode controls are unavailable on this hardware model".into());
+        }
+        let _control = self
+            .fan_control_lock
+            .lock()
+            .map_err(|_| "Fan control lock failed".to_string())?;
         self.stop_fan_curve();
-        let result = unsafe {
-            ffi::acer_fan_max(self.context)
-        };
+        let result = unsafe { ffi::acer_fan_max(self.context) };
 
         if result < 0 {
-            return Err(
-                "Failed to set maximum fan mode".into()
-            );
+            return Err("Failed to set maximum fan mode".into());
         }
 
         self.fan_max.store(true, Ordering::Relaxed);
@@ -395,15 +437,25 @@ impl HardwareBackend for AlgFamilyBackend {
     }
 
     fn set_fan_auto(&self) -> Result<(), String> {
-        let _control = self.fan_control_lock.lock().map_err(|_| "Fan control lock failed".to_string())?;
+        if !self.fan_modes_available.load(Ordering::Relaxed) {
+            return Err("Fan mode controls are unavailable on this hardware model".into());
+        }
+        let _control = self
+            .fan_control_lock
+            .lock()
+            .map_err(|_| "Fan control lock failed".to_string())?;
         let was_curve = self.fan_curve.load(Ordering::Relaxed);
         self.stop_fan_curve();
-        let result = unsafe { if was_curve { ffi::acer_fan_manual_auto(self.context) } else { ffi::acer_fan_auto(self.context) } };
+        let result = unsafe {
+            if was_curve {
+                ffi::acer_fan_manual_auto(self.context)
+            } else {
+                ffi::acer_fan_auto(self.context)
+            }
+        };
 
         if result < 0 {
-            return Err(
-                "Failed to restore automatic fan mode".into()
-            );
+            return Err("Failed to restore automatic fan mode".into());
         }
 
         self.fan_max.store(false, Ordering::Relaxed);
@@ -412,9 +464,21 @@ impl HardwareBackend for AlgFamilyBackend {
     }
 
     fn set_fan_curve(&self, points: [u8; 8]) -> Result<(), String> {
-        let _control = self.fan_control_lock.lock().map_err(|_| "Fan control lock failed".to_string())?;
+        if !self.policy.software_fan_curves {
+            return Err("Software fan curves are disabled for this hardware model".into());
+        }
+        if !self.fan_modes_available.load(Ordering::Relaxed) {
+            return Err("Fan mode controls are unavailable on this hardware model".into());
+        }
+        let _control = self
+            .fan_control_lock
+            .lock()
+            .map_err(|_| "Fan control lock failed".to_string())?;
         self.apply_curve_points(points)?;
-        *self.fan_curve_points.lock().map_err(|_| "Fan curve state lock failed".to_string())? = Some(points);
+        *self
+            .fan_curve_points
+            .lock()
+            .map_err(|_| "Fan curve state lock failed".to_string())? = Some(points);
         self.fan_max.store(false, Ordering::Relaxed);
         self.fan_curve.store(true, Ordering::Relaxed);
         self.save_current_state()
@@ -428,7 +492,12 @@ impl HardwareBackend for AlgFamilyBackend {
     }
 
     fn fan_curve_tick(&self) {
-        let Ok(_control) = self.fan_control_lock.lock() else { return; };
+        if !self.policy.software_fan_curves {
+            return;
+        }
+        let Ok(_control) = self.fan_control_lock.lock() else {
+            return;
+        };
         if !self.fan_curve.load(Ordering::Relaxed) {
             return;
         }
@@ -460,10 +529,16 @@ impl HardwareBackend for AlgFamilyBackend {
 
 fn validate_fan_curve(points: &[u8; 8]) -> Result<(), String> {
     for channel in points.chunks_exact(4) {
-        if !(30..=99).contains(&channel[0]) || !(31..=100).contains(&channel[2]) || channel[2] <= channel[0] {
+        if !(30..=99).contains(&channel[0])
+            || !(31..=100).contains(&channel[2])
+            || channel[2] <= channel[0]
+        {
             return Err("Curve temperatures must increase from 30°C through 100°C".into());
         }
-        if !(20..=100).contains(&channel[1]) || !(20..=100).contains(&channel[3]) || channel[3] < channel[1] {
+        if !(20..=100).contains(&channel[1])
+            || !(20..=100).contains(&channel[3])
+            || channel[3] < channel[1]
+        {
             return Err("Curve duties must increase from 20% through 100%".into());
         }
     }
@@ -471,9 +546,18 @@ fn validate_fan_curve(points: &[u8; 8]) -> Result<(), String> {
 }
 
 fn curve_duty(points: &[u8], temperature: i32) -> u8 {
-    let (t1, d1, t2, d2) = (points[0] as i32, points[1] as i32, points[2] as i32, points[3] as i32);
-    if temperature <= t1 { return d1 as u8; }
-    if temperature >= t2 { return d2 as u8; }
+    let (t1, d1, t2, d2) = (
+        points[0] as i32,
+        points[1] as i32,
+        points[2] as i32,
+        points[3] as i32,
+    );
+    if temperature <= t1 {
+        return d1 as u8;
+    }
+    if temperature >= t2 {
+        return d2 as u8;
+    }
     let numerator = (temperature - t1) * (d2 - d1);
     (d1 + (numerator + (t2 - t1) / 2) / (t2 - t1)).clamp(20, 100) as u8
 }
@@ -511,11 +595,9 @@ impl HardwareAnimationBackend for AlgFamilyBackend {
             return Err(error);
         }
 
-        let running =
-            Arc::clone(&self.animation_running);
+        let running = Arc::clone(&self.animation_running);
 
-        let color =
-            Arc::clone(&self.current_color);
+        let color = Arc::clone(&self.current_color);
 
         let inner = SysfsBackend::new();
 
@@ -531,18 +613,10 @@ impl HardwareAnimationBackend for AlgFamilyBackend {
                     Err(_) => break,
                 };
 
-                let animated_color =
-                    Self::scale_color(
-                        base_color,
-                        ((intensity * 100) / 255) as u8,
-                    );
+                let animated_color = Self::scale_color(base_color, ((intensity * 100) / 255) as u8);
 
                 if inner
-                    .set_keyboard_color(
-                        animated_color.0,
-                        animated_color.1,
-                        animated_color.2,
-                    )
+                    .set_keyboard_color(animated_color.0, animated_color.1, animated_color.2)
                     .is_err()
                 {
                     break;
@@ -579,16 +653,9 @@ impl HardwareAnimationBackend for AlgFamilyBackend {
         let color = self
             .current_color
             .lock()
-            .map_err(|_| {
-                "Failed to lock keyboard color state"
-                    .to_string()
-            })?;
+            .map_err(|_| "Failed to lock keyboard color state".to_string())?;
 
-        self.inner.set_keyboard_color(
-            color.0,
-            color.1,
-            color.2,
-        )?;
+        self.inner.set_keyboard_color(color.0, color.1, color.2)?;
         drop(color);
 
         self.save_current_state()

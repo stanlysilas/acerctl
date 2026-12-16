@@ -1,44 +1,59 @@
-# AcerCtl
+# AcerCtl: Acer Laptop Control Center for Linux
 
-AcerCtl is an open-source Linux control center for Acer gaming laptops, built
-with Rust. It brings keyboard RGB lighting, CPU and GPU fan control, live
-temperature and fan monitoring, battery charging limits, system controls, and
-local presets into one desktop application. The native interface supports X11
-and Wayland and talks to the AcerCtl system service over D-Bus. Hardware
-features depend on the laptop model, BIOS, driver, and desktop session.
+**AcerCtl is an open-source Linux Acer laptop control center for fan control,
+RGB keyboard lighting, temperature monitoring, battery care, and system
+controls.** Its Rust desktop app supports X11 and Wayland and routes most
+hardware controls through a system daemon over D-Bus.
+
+AcerCtl is a community-built Linux alternative for selected workflows commonly
+handled by AcerSense, NitroSense, and PredatorSense. It does not include every
+vendor feature: controls depend on the exact laptop, BIOS, kernel driver, and
+detected hardware interface. Check the
+[Acer laptop support matrix](#supported-acer-laptops-and-feature-maturity)
+before enabling hardware controls.
+
+> **Compatibility:** AcerCtl supports the whole Acer ALG family, including
+> the verified AL15G-52. The documented live fan RPM check is from an
+> AL15G-53 running BIOS 1.07.01TACI1. Other Acer families are experimental or
+> interface-detected, as described below.
+
+![Decorative illustration of a generic Linux laptop with cooling, battery, and keyboard-lighting motifs](docs/illustrations/acerctl-overview.png)
 
 Visit the [AcerCtl website](https://acerctl.vercel.app) for project information
 and community links.
 
-## Features
+## Acer Linux control-center features
 
 - [Dashboard](docs/dashboard.md): live CPU and GPU temperatures, fan speeds,
   recent readings, active keyboard lighting, and the last applied preset.
-- [Cooling and fan control](docs/cooling.md): firmware Automatic and Max
-  modes, AcerCtl's balanced software curve, editable CPU/GPU fan curves, and
-  live thermal telemetry.
+- [Acer laptop fan control on Linux](docs/cooling.md): firmware Automatic and
+  Max modes where supported, an AcerCtl software curve on the ALG backend,
+  editable CPU/GPU curves, and live thermal telemetry.
 - [Keyboard RGB lighting](docs/keyboard-lighting.md): keyboard color,
   brightness, breathing and rainbow effects, display color sync, and
   inactivity behavior.
 - [Local presets](docs/presets.md): save and apply groups of cooling,
   keyboard, system, charging, and app settings together.
-- [Battery monitoring and FlexiCharger](docs/battery.md): Linux battery
-  telemetry and firmware-reported charging thresholds.
+- [Battery monitoring and charging](docs/battery.md): Linux battery telemetry,
+  firmware-reported charging thresholds, and supported battery health mode.
 - [System controls](docs/system-controls.md): camera, touchpad, airplane mode,
   and optional restore-at-login behavior where a supported control path exists.
 - [Settings](docs/settings.md): appearance and color themes, notifications,
   update checks, version-matched release notes, window behavior, system
   status, and project links.
 - [Maintainers](docs/maintainers.md): project contributor profiles and links.
-- Native Rust desktop application, system D-Bus service, and DKMS kernel
-  driver, with X11 and Wayland session support.
+- Native Rust desktop app and system service, C hardware library, and DKMS
+  keyboard driver, with X11 and Wayland session support.
 <!-- - [Performance profile status](docs/performance.md) is read-only and currently
   hidden while model-specific firmware readback is investigated.
 - [Key remapping](docs/key-remapping.md) is a generic Linux software feature,
   not Acer firmware FlexiKey support, and is hidden from the regular sidebar. -->
 
 See the [AcerCtl documentation index](docs/index.md) for the full app guide and
-notes on feature availability and hardware limits.
+notes on feature availability and hardware limits. [Hardware interfaces](docs/hardware-interfaces.md)
+explains the Linux Acer drivers AcerCtl can use. Contributors can start with the
+[architecture guide](docs/architecture.md) for the runtime, backend and build
+layout.
 
 ## Screenshots and theme preview
 
@@ -61,17 +76,63 @@ preview shows the Appearance settings; select it to open the original video.
 | [System status and updates](docs/settings.md) | [Maintainers](docs/maintainers.md) |
 | ![AcerCtl system status report and software update settings](docs/screenshots/settings-system-status-updates.png) | ![AcerCtl project maintainers page](docs/screenshots/maintainers.png) |
 
-## Supported Hardware
+## Supported Acer laptops and feature maturity
 
-The verified device in the current hardware notes is the Acer ALG AL15G-53
-running BIOS 1.07.01TACI1. Live checks confirm its firmware Automatic and Max
-fan-control paths. The AcerCtl and Custom software curves are implemented, but
-their real temperature, RPM, and noise response still needs laptop testing.
-The Acer ALG AL15G-52 shares the ALG-family backend, but has not been separately
-verified on physical hardware; its FlexiCharger write path also needs a device
-check. Other Clevo-based Acer gaming laptops are untested. See the
-[Cooling guide](docs/cooling.md), [Battery guide](docs/battery.md), and
-[planned feature notes](Documents/planned-acerctl.md) for current evidence.
+The Acer ALG family is supported. Other Acer families remain **experimental**
+until their model-specific hardware paths have been tested. The table
+distinguishes family support from the exact model, BIOS, and controls with
+documented hardware checks.
+
+| Acer model or interface | Status | Evidence and current limits |
+| --- | --- | --- |
+| **Acer ALG family**, including **AL15G-52** and **AL15G-53** | **Supported** | The project supports the whole ALG family; AL15G-52 is verified. Firmware Automatic/Max response and fan RPM were checked on AL15G-53 BIOS 1.07.01TACI1. Control-specific evidence remains tied to the tested model and BIOS. |
+| **Aspire 7 A715-79G** | **Experimental** | This is a separate Aspire model path, not an ALG model. AcerCtl has no hardware test for it. Startup requests Automatic and disables fan controls if that request fails. Software curves, FlexiCharger, Performance, and camera/touchpad EC switches are disabled. |
+| **Nitro and Predator** with a matching Linuwu-Sense group | **Experimental** | Optional firmware Automatic/Max, four-zone RGB (one color across zones), and hwmon telemetry where available. No specific model has been hardware-verified by this project; requires Linuwu-Sense installed separately. |
+| **Other Acer laptops**, including other Aspire, Swift, and TravelMate models | **Interface-detected only** | Read-only hwmon telemetry or a user-controlled battery health mode may appear when the kernel exposes the interface. This is not model-wide fan, RGB, or firmware-control support. |
+
+The Aspire 7 A715-79G is a separate Acer product from the ALG family. Its
+experimental support path does not change or limit ALG-family support.
+
+Nitro/Predator controls require the separately installed
+[Linuwu-Sense kernel module](https://github.com/0x7375646F/Linuwu-Sense) and its
+matching model-specific sysfs attributes. AcerCtl does not install, load, or
+configure it. Linuwu-Sense's installer blacklists the in-kernel `acer_wmi`
+module, while AcerCtl's package loads `acer_wmi` at boot and includes it in
+the initramfs; those configurations can conflict. AcerCtl leaves module and
+initramfs configuration unchanged. Confirm the required interface and resolve
+the module conflict before expecting these controls to work.
+
+## Safety and hardware safeguards
+
+- **Model and feature gates:** the daemon selects a backend from Acer DMI data
+  and the required kernel interfaces. The GUI hides unsupported controls, and
+  the daemon checks the capability again before writes.
+- **Nitro/Predator fans:** only explicit Automatic (0,0) and Max (100,100)
+  requests are sent through Linuwu-Sense. AcerCtl checks the reported state
+  after a write; an intermediate or unreadable state stays read-only. It does
+  not change or restore fan mode during daemon startup.
+- **Aspire 7 A715-79G:** this experimental path requests firmware Automatic at
+  startup; if that request fails, fan controls are disabled. Software curves
+  are not enabled for this model.
+- **ALG-family software curves:** curve temperatures must increase and duty
+  must stay within 20–100%. The daemon reads CPU and GPU temperatures every
+  two seconds while a curve is active. A failed reading or CPU temperature of
+  90°C or more stops the curve and requests firmware Automatic; shutdown also
+  attempts to return an active curve to Automatic. A hard crash or power loss
+  cannot run that cleanup. On this backend, a previously selected fan mode or
+  curve may be restored when the daemon starts.
+- **Battery and charging:** battery health changes require a user action and
+  are read back. FlexiCharger accepts only percentages reported by firmware
+  and verifies the resulting limits.
+- **Native Acer WMI fan attributes:** AcerCtl does not write `pwm*_enable`;
+  the kernel's full-speed value maps to firmware Turbo, so it is not exposed
+  as a generic Max control.
+
+These checks reduce avoidable risk; they cannot substitute for testing on the
+exact laptop and BIOS. Keep firmware Automatic as the normal setting on an
+experimental model, and do not treat a family name as proof of compatibility.
+See the [Cooling guide](docs/cooling.md), [Battery guide](docs/battery.md), and
+[hardware interface notes](docs/hardware-interfaces.md) for details.
 
 FlexiCharger uses the firmware-reported charging percentages, rejects values
 the firmware does not offer, and reads the selected limits back after applying
@@ -401,16 +462,77 @@ Removing this particular taint would require the driver to become an upstream/in
 sudo ./uninstall.sh
 ```
 
+## Architecture and hardware interfaces
+
+The AcerCtl GUI is a Rust/Iced desktop app; it sends most hardware-control
+requests to the Rust `acer-control-daemon` system service over D-Bus. The
+daemon detects the laptop and available kernel interfaces, then selects a
+model backend that advertises only the controls it can use. Backend-managed
+hardware requests go through the C library and AcerCtl DKMS interface where
+required, or Linux `hwmon` and battery power-supply interfaces. The GUI uses
+direct kernel paths for a few system controls, including `rfkill`. Nitro and
+Predator support can also use the separately installed Linuwu-Sense sysfs
+interface.
+
+```mermaid
+flowchart LR
+    GUI["AcerCtl desktop app<br/>Rust + Iced"] -->|"D-Bus controls"| Daemon["acer-control-daemon<br/>Rust system service"]
+    GUI -->|"direct system controls"| Session["Linux session + rfkill"]
+    Daemon --> Detect["DMI identity +<br/>kernel feature detection"]
+    Detect --> Backend["Model-specific backend<br/>capability gates"]
+    Backend --> Native["C hardware library +<br/>AcerCtl DKMS interface"]
+    Backend --> Kernel["Linux acer_wmi / hwmon /<br/>battery power-supply"]
+    Backend --> Optional["Optional Linuwu-Sense<br/>Nitro/Predator sysfs"]
+    Daemon --> State["Local daemon state<br/>and fan watchdog"]
+```
+
+This separation keeps device-specific writes in the backend while the GUI
+shows only advertised features. The `acer_wmi` driver, AcerCtl's own
+`acer_acpi` / DKMS interface, and Linuwu-Sense are separate components; they
+are not interchangeable firmware APIs.
+
 ## Project Structure
 
 ```text
-driver/
-daemon/
-gui/
-lib/
-packaging/
-telemetry-worker/
+driver/             AcerCtl DKMS kernel module sources
+daemon/             Rust D-Bus service and model-specific backends
+gui/                Rust/Iced desktop interface and session integration
+lib/                C hardware library and Rust FFI boundary
+packaging/          Distribution packages and service integration
+docs/               User guides, screenshots, and hardware notes
+telemetry-worker/   Public installation-count service
 ```
+
+## AcerCtl Linux hardware-control FAQ
+
+### Is AcerCtl a NitroSense or PredatorSense alternative for Linux?
+
+It provides selected Linux laptop controls—such as firmware fan modes,
+keyboard lighting, telemetry, and battery health—when a model exposes a
+supported interface. It does not promise feature parity with NitroSense or
+PredatorSense. Nitro and Predator support is experimental and currently
+requires the separately installed Linuwu-Sense kernel module.
+
+### Does AcerCtl support every Acer Aspire, Nitro, Predator, or Swift laptop?
+
+No. Acer product families contain different firmware and hardware interfaces.
+Use the [support matrix](#supported-acer-laptops-and-feature-maturity) to see
+the exact tested model and the experimental candidates. Other models may expose
+read-only sensors or battery modes without supporting fan or RGB controls.
+
+### What does the Linux `acer_wmi` driver do?
+
+`acer_wmi` is an in-kernel driver for Acer firmware features that vary by
+model. AcerCtl reads safe sensor interfaces where available and avoids native
+full-speed PWM writes because that value maps to firmware Turbo on the
+supported kernel path. See [hardware interface notes](docs/hardware-interfaces.md).
+
+### Which Acer controls are safe to use on an untested model?
+
+The compatibility table identifies controls with direct hardware evidence.
+On an experimental model, keep the firmware fan mode on Automatic until the
+exact laptop and BIOS have been tested. Feature detection and software
+guardrails reduce risk, but they cannot certify unknown firmware behavior.
 
 ## Current Status
 
@@ -421,6 +543,8 @@ telemetry-worker/
 - Firmware Automatic/Max modes, AcerCtl fan mode, and custom CPU/GPU curves
 - Camera, touchpad, and airplane-mode controls where supported
 - FlexiCharger controls for firmware-reported charging windows
+- Optional battery health mode when both supported modes or the recognized
+  legacy health-mode attribute are exposed
 - Maintainers page, installation counter, update checks, and desktop notifications
 - D-Bus daemon, DKMS driver, package hooks, and initramfs integration
 - Read-only Performance status code; the page remains hidden while firmware

@@ -20,25 +20,52 @@ impl ControlCenter {
             .as_deref()
             .and_then(|name| self.presets.iter().find(|preset| preset.name == name));
 
+        let charging_save_option: Element<'_, Message> = if self.hardware_capabilities.flexicharger
+        {
+            checkbox(self.preset_save_selection.charging)
+                .label("Charging limits")
+                .size(14)
+                .style(components::primary_checkbox_style)
+                .on_toggle(|enabled| {
+                    Message::SetPresetSaveSection(app_profiles::PresetSection::Charging, enabled)
+                })
+                .into()
+        } else {
+            iced::widget::Space::new().width(0).into()
+        };
+        let cooling_save_option: Element<'_, Message> = if self.hardware_capabilities.fan_modes {
+            checkbox(self.preset_save_selection.cooling)
+                .label(if self.hardware_capabilities.experimental_fan_modes {
+                    "Cooling (Experimental)"
+                } else {
+                    "Cooling"
+                })
+                .size(14)
+                .style(components::primary_checkbox_style)
+                .on_toggle(|enabled| {
+                    Message::SetPresetSaveSection(app_profiles::PresetSection::Cooling, enabled)
+                })
+                .into()
+        } else {
+            iced::widget::Space::new().width(0).into()
+        };
+        let keyboard_save_option: Element<'_, Message> = if self.hardware_capabilities.rgb_keyboard
+        {
+            checkbox(self.preset_save_selection.keyboard)
+                .label("Keyboard lighting")
+                .size(14)
+                .style(components::primary_checkbox_style)
+                .on_toggle(|enabled| {
+                    Message::SetPresetSaveSection(app_profiles::PresetSection::Keyboard, enabled)
+                })
+                .into()
+        } else {
+            iced::widget::Space::new().width(0).into()
+        };
         let save_options = column![
             row![
-                checkbox(self.preset_save_selection.cooling)
-                    .label("Cooling")
-                    .size(14)
-                    .style(components::primary_checkbox_style)
-                    .on_toggle(|enabled| {
-                        Message::SetPresetSaveSection(app_profiles::PresetSection::Cooling, enabled)
-                    }),
-                checkbox(self.preset_save_selection.keyboard)
-                    .label("Keyboard lighting")
-                    .size(14)
-                    .style(components::primary_checkbox_style)
-                    .on_toggle(|enabled| {
-                        Message::SetPresetSaveSection(
-                            app_profiles::PresetSection::Keyboard,
-                            enabled,
-                        )
-                    }),
+                cooling_save_option,
+                keyboard_save_option,
                 checkbox(self.preset_save_selection.system)
                     .label("System controls")
                     .size(14)
@@ -49,16 +76,7 @@ impl ControlCenter {
             ]
             .spacing(10),
             row![
-                checkbox(self.preset_save_selection.charging)
-                    .label("Charging limits")
-                    .size(14)
-                    .style(components::primary_checkbox_style)
-                    .on_toggle(|enabled| {
-                        Message::SetPresetSaveSection(
-                            app_profiles::PresetSection::Charging,
-                            enabled,
-                        )
-                    }),
+                charging_save_option,
                 checkbox(self.preset_save_selection.app)
                     .label("App settings")
                     .size(14)
@@ -147,10 +165,20 @@ impl ControlCenter {
         let built_in_preset = self.selected_builtin_preset.preset();
         let built_in_preset_applied = self.built_in_preset_is_applied(&built_in_preset);
         let mut apply_options = column![].spacing(7);
-        if let Some(fan) = &built_in_preset.fan {
-            let cooling_label = match fan.mode {
-                app_profiles::FanMode::Custom => "Cooling: custom processor and graphics processor fan curve",
-                app_profiles::FanMode::Auto | app_profiles::FanMode::Max => "Cooling: fan mode",
+        if let Some(fan) = &built_in_preset.fan
+            && self.hardware_capabilities.fan_modes
+            && (fan.mode != app_profiles::FanMode::Custom
+                || self.hardware_capabilities.software_fan_curves)
+        {
+            let cooling_label = if self.hardware_capabilities.experimental_fan_modes {
+                "Cooling: fan mode · Experimental"
+            } else {
+                match fan.mode {
+                    app_profiles::FanMode::Custom => {
+                        "Cooling: custom processor and graphics processor fan curve"
+                    }
+                    app_profiles::FanMode::Auto | app_profiles::FanMode::Max => "Cooling: fan mode",
+                }
             };
             apply_options = apply_options.push(
                 checkbox(self.builtin_apply_selection.cooling)
@@ -165,7 +193,7 @@ impl ControlCenter {
                     }),
             );
         }
-        if built_in_preset.keyboard.is_some() {
+        if built_in_preset.keyboard.is_some() && self.hardware_capabilities.rgb_keyboard {
             apply_options = apply_options.push(
                 checkbox(self.builtin_apply_selection.keyboard)
                     .label("Keyboard lighting: brightness, color, and effect")
@@ -193,7 +221,7 @@ impl ControlCenter {
                     }),
             );
         }
-        if built_in_preset.charging.is_some() {
+        if built_in_preset.charging.is_some() && self.hardware_capabilities.flexicharger {
             apply_options = apply_options.push(
                 checkbox(self.builtin_apply_selection.charging)
                     .label("Battery charging limits")
@@ -263,11 +291,23 @@ impl ControlCenter {
         let coverage = panel(
             column![
                 components::section_title("What a preset can include"),
-                status_row("Cooling", "AcerCtl, firmware Automatic, Max, Custom, and both fan curves"),
-                status_row("Keyboard", "Lighting brightness, color, effect, and effect tuning"),
-                status_row("System", "Camera, touchpad, wireless, and login persistence"),
+                status_row(
+                    "Cooling",
+                    "AcerCtl, firmware Automatic, Max, Custom, and both fan curves"
+                ),
+                status_row(
+                    "Keyboard",
+                    "Lighting brightness, color, effect, and effect tuning"
+                ),
+                status_row(
+                    "System",
+                    "Camera, touchpad, wireless, and login persistence"
+                ),
                 status_row("Battery", "FlexiCharger enabled state and charge limits"),
-                status_row("App settings", "Appearance, color theme, inactivity, and tray behavior"),
+                status_row(
+                    "App settings",
+                    "Appearance, color theme, inactivity, and tray behavior"
+                ),
                 // Temporarily hidden with the related page; keep the copy for later restoration:
                 // components::section_hint(
                 //     "Hardware settings that cannot be read are left out when saving. Performance Mode is read-only in AcerCtl, so presets leave it unchanged."

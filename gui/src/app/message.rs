@@ -217,6 +217,7 @@ pub(crate) enum Message {
     BatteryStartChanged(u8),
     BatteryStopChanged(u8),
     ApplyBatteryLimits,
+    SetBatteryHealthMode(bool),
     // Temporarily hidden with the page; keep this message for later restoration.
     // RefreshPerformance,
     RefreshSystemControls,

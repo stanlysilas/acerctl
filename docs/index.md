@@ -18,7 +18,13 @@ capability.
   display sync, and inactivity behavior.
 - [System controls](system-controls.md): camera, touchpad, airplane mode, and
   restore-at-login behavior.
-- [Battery](battery.md): battery readings and firmware FlexiCharger limits.
+- [Battery](battery.md): battery readings, firmware charging modes, and
+  FlexiCharger limits.
+- [Hardware interfaces](hardware-interfaces.md): Linux Acer driver roles,
+  supported sysfs interfaces, and model-specific limitations.
+- [Architecture](architecture.md): application processes, hardware request
+  flow, backend selection, driver boundaries, safety checks, and contributor
+  workflow.
 - [Settings](settings.md): general app behavior, updates and release notes,
   appearance, project links, and notifications.
 - [Maintainers](maintainers.md): project maintainer profiles.
@@ -36,5 +42,6 @@ capability.
 Fan mode, RGB, FlexiCharger, and system-control writes use the existing AcerCtl
 daemon and driver paths. The user interface does not establish firmware support
 by itself. See the project [README](../README.md) for installation and hardware
-support, and [planned feature notes](../Documents/planned-acerctl.md) for the
-evidence and limits behind experimental controls.
+support, the [architecture guide](architecture.md) for component boundaries,
+and the [hardware interface notes](hardware-interfaces.md) for evidence and
+limits behind experimental controls.

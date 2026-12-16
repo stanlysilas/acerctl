@@ -14,40 +14,26 @@ mod models;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use backend::HardwareBackend;
 use dbus::AcerControlDBus;
 use hardware::HardwarePlatform;
+use models::acer_wmi::AcerWmiBackend;
 use models::alg_family::AlgFamilyBackend;
 use service::AcerService;
 use zbus::connection::Builder;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let hardware = hardware::detect()
-        .map_err(|error| anyhow::anyhow!(error))?;
+    let hardware = hardware::detect().map_err(|error| anyhow::anyhow!(error))?;
 
-    println!(
-        "Detected: {} {}",
-        hardware.vendor,
-        hardware.product_name
-    );
+    println!("Detected: {} {}", hardware.vendor, hardware.product_name);
 
-    println!(
-        "Board: {} {}",
-        hardware.board_vendor,
-        hardware.board_name
-    );
+    println!("Board: {} {}", hardware.board_vendor, hardware.board_name);
 
-    println!(
-        "Interface: {}",
-        hardware.interface_name
-    );
+    println!("Interface: {}", hardware.interface_name);
 
-    println!(
-        "Platform: {:?}",
-        hardware.platform
-    );
+    println!("Platform: {:?}", hardware.platform);
 
     if !hardware.supported {
         bail!(
@@ -57,12 +43,28 @@ async fn main() -> Result<()> {
         );
     }
 
-    let backend = match hardware.platform {
+    let (hardware_backend, animation_backend): (
+        Arc<dyn HardwareBackend>,
+        Arc<dyn crate::animation::HardwareAnimationBackend>,
+    ) = match hardware.platform {
         HardwarePlatform::AlgFamily => {
-            Arc::new(
-                    AlgFamilyBackend::new()
-                        .map_err(anyhow::Error::msg)?
+            let backend = Arc::new(AlgFamilyBackend::new().map_err(anyhow::Error::msg)?);
+            (backend.clone(), backend)
+        }
+        HardwarePlatform::Aspire7 => {
+            let backend = Arc::new(AlgFamilyBackend::new_aspire7().map_err(anyhow::Error::msg)?);
+            (backend.clone(), backend)
+        }
+        HardwarePlatform::AcerWmi => {
+            let backend = Arc::new(
+                AcerWmiBackend::new(
+                    hardware.interface_path.clone(),
+                    hardware.acer_hwmon_path.clone(),
+                    hardware.battery_health_control.clone(),
                 )
+                .map_err(anyhow::Error::msg)?,
+            );
+            (backend.clone(), backend)
         }
         HardwarePlatform::Unknown => {
             bail!(
@@ -73,15 +75,7 @@ async fn main() -> Result<()> {
         }
     };
 
-    let hardware_backend: Arc<dyn HardwareBackend> = backend.clone();
-
-    let animation_backend: Arc<dyn crate::animation::HardwareAnimationBackend> =
-        backend.clone();
-
-    let service = Arc::new(AcerService::new(
-        hardware_backend,
-        animation_backend,
-    ));
+    let service = Arc::new(AcerService::new(hardware_backend, animation_backend));
 
     let _connection = Builder::system()?
         .name("io.github.stanlysilas.AcerControl")?

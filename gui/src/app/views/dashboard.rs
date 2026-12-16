@@ -19,7 +19,13 @@ impl ControlCenter {
         let history_cpu_color = theme::history_cpu_color(&app_theme);
         let history_gpu_color = theme::history_gpu_color(&app_theme, self.gpu_vendor.accent());
         let latest = self.dashboard_samples.back().copied().unwrap_or_default();
-        let fan_mode = if self.fan_curve_active {
+        let fan_mode = if self.fan_mode_read_only {
+            if self.fan_mode_status_unknown {
+                "Unknown · read-only"
+            } else {
+                "External/custom · read-only"
+            }
+        } else if self.fan_curve_active {
             if self.fan_mode == components::FanMode::AcerCtl {
                 "AcerCtl"
             } else {

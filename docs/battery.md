@@ -11,7 +11,30 @@ information such as chemistry and model. Fields with no reading are omitted. If
 no battery telemetry is available, the page explains that and still shows the
 FlexiCharger card when the firmware reports it.
 
+## Battery health mode
+
+Some supported Acer batteries expose a firmware health mode through the Linux
+power-supply interface or an `acer-wmi-battery` driver attribute. When the
+kernel reports both **Standard** and **Long Life**, or a recognized legacy
+health-mode attribute is present, AcerCtl shows a toggle on the Battery page.
+The change is sent only after the user toggles it and is read back from the
+driver. AcerCtl does not enable a kernel module, change this mode at startup,
+or use the separate battery calibration control.
+
+This is a firmware-defined health mode, not FlexiCharger: it does not provide a
+custom start/stop percentage window. Availability depends on the kernel, driver,
+BIOS, and exact laptop model.
+
 ## FlexiCharger
+
+FlexiCharger is not enabled for the experimental Aspire 7 A715-79G support.
+The page shows battery telemetry only on that model until its charging
+interface is verified.
+
+FlexiCharger is also disabled for the experimental Acer WMI backend. The
+separate battery health mode described above may still be available if a kernel
+driver explicitly advertises it; AcerCtl does not write Linuwu-Sense calibration
+or other battery attributes.
 
 FlexiCharger sets when charging should start and stop. The page first reads the
 firmware's current mode and available percentages. Enable **Use custom charging

@@ -6,6 +6,12 @@ automatic mode and maximum mode use the existing firmware control interface.
 
 ## Fan modes
 
+On the separate Aspire 7 A715-79G path, only **Automatic** and **Max** are
+available, and the app labels them **Experimental**. AcerCtl has not verified
+these controls on that laptop. The daemon requests firmware Automatic at
+startup and hides the fan controls if that request fails. Software fan curves
+are disabled for this model until hardware testing confirms their behavior.
+
 The buttons appear in this order:
 
 1. **AcerCtl** applies AcerCtl's software-managed balanced curve: 45% fan duty
@@ -23,6 +29,28 @@ startup and recovery mode.
 
 Turbo, Noiseless, and IQST are not shown because the available package and model
 evidence does not establish safe, model-specific firmware command mappings.
+
+**Additional Acer WMI interfaces are experimental.** When the kernel exposes
+an `acer` hwmon device, AcerCtl reads the available temperatures and fan RPM.
+The `acer_wmi` driver also exposes fan mode attributes on some models, but its
+full-speed value maps to firmware Turbo. AcerCtl leaves those attributes
+untouched instead of labeling Turbo as Max. Fan Auto/Max controls for Nitro
+and Predator remain available only through the matching `fan_speed` path from
+the separately installed [Linuwu-Sense module](https://github.com/0x7375646F/Linuwu-Sense).
+Only **Automatic** and **Max** are offered there. AcerCtl does not change fan
+state at daemon startup or restore saved fan settings. An intermediate
+manual percentage stays **External/custom · read-only** until the user
+explicitly chooses Automatic or Max. Software curves, FlexiCharger,
+Performance controls, and Acer camera/touchpad switches remain disabled on
+this backend. These controls are experimental and need testing on each device.
+
+**Kernel-module prerequisite:** Linuwu-Sense's installer blacklists the
+in-kernel `acer_wmi` module because it conflicts with Linuwu-Sense. AcerCtl's
+package currently loads `acer_wmi` at boot and includes it in the initramfs.
+The two module configurations can conflict, and AcerCtl does not modify either
+configuration. Confirm that Linuwu-Sense is loaded and exposes its matching
+`fan_speed` path before expecting Nitro/Predator fan controls to appear. Kernel
+hwmon telemetry can still be read when the native Acer driver is active.
 
 ## Custom fan curve
 

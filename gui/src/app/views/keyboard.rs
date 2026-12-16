@@ -13,6 +13,19 @@ impl ControlCenter {
     pub(super) fn keyboard_view(&self) -> Element<'_, Message> {
         use components::AnimationMode::{Breathing, Off, Rainbow};
 
+        if !self.hardware_capabilities.rgb_keyboard {
+            return panel(column![
+                components::section_title("Keyboard lighting"),
+                components::section_hint(
+                    "AcerCtl did not find a compatible keyboard-lighting interface on this device."
+                ),
+                components::section_hint(
+                    "Nitro and Predator keyboard lighting is optional and experimental, and requires a compatible Linuwu-Sense installation."
+                ),
+            ])
+            .into();
+        }
+
         let display_color = self.display_sync_color;
         let display_sync_active = self.effect_mode == crate::keyboard_effect::Mode::DisplaySync;
         let rainbow_active = self.effect_mode == crate::keyboard_effect::Mode::Rainbow;
@@ -111,37 +124,44 @@ impl ControlCenter {
             ]
             .spacing(12),
         );
+        let mut effect_buttons = row![components::choice_button(
+            "Off",
+            self.effect_mode == crate::keyboard_effect::Mode::Off && self.animation_mode == Off,
+            Message::SetAnimation(Off)
+        )]
+        .spacing(10);
+        if self.hardware_capabilities.breathing {
+            effect_buttons = effect_buttons.push(components::choice_button(
+                "Breathing",
+                self.effect_mode != crate::keyboard_effect::Mode::DisplaySync
+                    && self.animation_mode == Breathing,
+                Message::SetAnimation(Breathing),
+            ));
+        }
+        if self.hardware_capabilities.rgb_animations {
+            effect_buttons = effect_buttons.push(components::choice_button(
+                "Rainbow",
+                self.effect_mode == crate::keyboard_effect::Mode::Rainbow
+                    && self.animation_mode == Rainbow,
+                Message::SetAnimation(Rainbow),
+            ));
+        }
         let mut effects = column![
             components::section_title("Keyboard effects"),
-            row![
-                components::choice_button(
-                    "Off",
-                    self.effect_mode == crate::keyboard_effect::Mode::Off
-                        && self.animation_mode == Off,
-                    Message::SetAnimation(Off)
-                ),
-                components::choice_button(
-                    "Breathing",
-                    self.effect_mode != crate::keyboard_effect::Mode::DisplaySync
-                        && self.animation_mode == Breathing,
-                    Message::SetAnimation(Breathing)
-                ),
-                components::choice_button(
-                    "Rainbow",
-                    self.effect_mode == crate::keyboard_effect::Mode::Rainbow
-                        && self.animation_mode == Rainbow,
-                    Message::SetAnimation(Rainbow)
-                ),
-                components::choice_button(
+            effect_buttons
+                .push(components::choice_button(
                     "Display sync",
                     display_sync_active,
-                    Message::StartDisplaySync
-                ),
-            ]
-            .spacing(10)
-            .wrap(),
+                    Message::StartDisplaySync,
+                ))
+                .wrap(),
         ]
         .spacing(10);
+        if self.hardware_capabilities.experimental_rgb_keyboard {
+            effects = effects.push(components::section_hint(
+                "Experimental / community-reported support. Some newer Acer keyboards accept lighting commands but do not visibly change. All four zones currently use the same color.",
+            ));
+        }
         if let Some((r, g, b)) = display_color {
             effects = effects.push(
                 text(format!("Display color #{r:02x}{g:02x}{b:02x}"))

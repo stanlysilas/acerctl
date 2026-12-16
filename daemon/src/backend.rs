@@ -1,9 +1,38 @@
 #[derive(Debug, Clone, Copy)]
 pub struct HardwareCapabilities {
     pub rgb_keyboard: bool,
+    pub experimental_rgb_keyboard: bool,
     pub rgb_animations: bool,
     pub breathing: bool,
     pub wave: bool,
+    pub fan_modes: bool,
+    pub experimental_fan_modes: bool,
+    pub software_fan_curves: bool,
+    pub flexicharger: bool,
+    pub battery_health_mode: bool,
+    pub system_switches: bool,
+    pub performance_modes: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FanModeStatus {
+    Automatic,
+    Maximum,
+    SoftwareCurve,
+    External,
+    Unknown,
+}
+
+impl FanModeStatus {
+    pub const fn dbus_code(self) -> u8 {
+        match self {
+            Self::Automatic => 0,
+            Self::Maximum => 1,
+            Self::SoftwareCurve => 2,
+            Self::External => 3,
+            Self::Unknown => 4,
+        }
+    }
 }
 
 /// A read-only performance mode reported by a model backend.
@@ -54,6 +83,17 @@ pub trait HardwareBackend: Send + Sync {
         Err("FlexiCharger limits are unavailable on this device".into())
     }
 
+    /// Read the firmware-managed battery health charging mode when a kernel
+    /// driver exposes a supported, writable interface for it.
+    fn get_battery_health_mode(&self) -> Result<bool, String> {
+        Err("Battery health mode is unavailable on this device".into())
+    }
+
+    /// Change battery health mode only after an explicit user action.
+    fn set_battery_health_mode(&self, _enabled: bool) -> Result<(), String> {
+        Err("Battery health mode is unavailable on this device".into())
+    }
+
     /// Read the current performance mode ID when this backend supports it.
     fn get_performance_mode(&self) -> Result<Option<u8>, String> {
         Err("Performance mode status is unavailable on this device".into())
@@ -63,9 +103,8 @@ pub trait HardwareBackend: Send + Sync {
     /// label. Backends may keep their existing ID-only implementation; labels
     /// belong to the device backend that knows the model's mapping.
     fn get_performance_mode_status(&self) -> Result<Option<PerformanceModeStatus>, String> {
-        self.get_performance_mode().map(|mode| {
-            mode.map(|id| PerformanceModeStatus { id, name: None })
-        })
+        self.get_performance_mode()
+            .map(|mode| mode.map(|id| PerformanceModeStatus { id, name: None }))
     }
 
     fn set_fan_max(&self) -> Result<(), String>;
@@ -77,6 +116,15 @@ pub trait HardwareBackend: Send + Sync {
     fn fan_curve_tick(&self) {}
     fn fan_max_selected(&self) -> bool {
         false
+    }
+    fn fan_mode_status(&self) -> FanModeStatus {
+        if self.fan_curve_selected() {
+            FanModeStatus::SoftwareCurve
+        } else if self.fan_max_selected() {
+            FanModeStatus::Maximum
+        } else {
+            FanModeStatus::Automatic
+        }
     }
     fn fan_curve_selected(&self) -> bool {
         false

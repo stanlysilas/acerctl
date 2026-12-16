@@ -92,11 +92,7 @@ impl Tray for ControlCenterTray {
         for (label, page, icon_name) in [
             ("Dashboard", Page::Dashboard, "view-app-grid-symbolic"),
             ("Presets", Page::Profiles, "document-properties-symbolic"),
-            (
-                "Cooling",
-                Page::Cooling,
-                "weather-windy-symbolic",
-            ),
+            ("Cooling", Page::Cooling, "weather-windy-symbolic"),
             (
                 "Keyboard lighting",
                 Page::Keyboard,
@@ -200,8 +196,13 @@ pub fn run_background_service() -> Result<(), String> {
 
     let mut tray = None;
 
+    let hardware_capabilities = AcerControlDBus::new()
+        .and_then(|bus| bus.hardware_capabilities())
+        .unwrap_or_default();
+    let has_rgb_keyboard = hardware_capabilities.rgb_keyboard;
+    let allow_acer_switches = hardware_capabilities.system_switches;
     if system_controls::persistent_enabled() {
-        if let Err(error) = system_controls::apply_persistent() {
+        if let Err(error) = system_controls::apply_persistent(allow_acer_switches) {
             log::warn!("Could not restore saved system controls: {error}");
             crate::notifications::notify_background_failure(
                 "System controls could not be restored",
@@ -231,16 +232,22 @@ pub fn run_background_service() -> Result<(), String> {
         }
     }
 
-    let initial_brightness = AcerControlDBus::new()
-        .and_then(|bus| bus.keyboard_brightness())
-        .unwrap_or(128);
+    let initial_brightness = if has_rgb_keyboard {
+        AcerControlDBus::new()
+            .and_then(|bus| bus.keyboard_brightness())
+            .unwrap_or(128)
+    } else {
+        128
+    };
     let initial_timeout = keyboard_idle::load_timeout();
     let initial_keep_off_after_timeout = keyboard_idle::load_keep_off_after_timeout();
-    let idle = keyboard_idle::KeyboardIdleController::new(
-        initial_timeout,
-        initial_brightness,
-        initial_keep_off_after_timeout,
-    );
+    let idle = has_rgb_keyboard.then(|| {
+        keyboard_idle::KeyboardIdleController::new(
+            initial_timeout,
+            initial_brightness,
+            initial_keep_off_after_timeout,
+        )
+    });
     let mut effects = BackgroundController::new();
     let mut last_timeout = initial_timeout;
     let mut last_keep_off_after_timeout = initial_keep_off_after_timeout;
@@ -264,7 +271,9 @@ pub fn run_background_service() -> Result<(), String> {
         }
         if instance::take_background_quit_request() || take_quit_request() {
             instance::request_window_quit();
-            effects.shutdown();
+            if has_rgb_keyboard {
+                effects.shutdown();
+            }
             if let Ok(bus) = AcerControlDBus::new() {
                 let _ = bus.stop_key_remap();
             }
@@ -281,7 +290,9 @@ pub fn run_background_service() -> Result<(), String> {
                     if background_service_required() {
                         no_background_requirements_since = None;
                     } else {
-                        effects.shutdown();
+                        if has_rgb_keyboard {
+                            effects.shutdown();
+                        }
                         if let Ok(bus) = AcerControlDBus::new() {
                             let _ = bus.stop_key_remap();
                         }
@@ -310,8 +321,7 @@ pub fn run_background_service() -> Result<(), String> {
                     Ok(controller) => {
                         tray = Some(controller);
                         tray_failure_notified = false;
-                        tray_unavailable_since =
-                            (!watcher_available()).then(Instant::now);
+                        tray_unavailable_since = (!watcher_available()).then(Instant::now);
                     }
                     Err(error) => {
                         log::warn!("Could not create the system tray icon: {error}");
@@ -337,9 +347,7 @@ pub fn run_background_service() -> Result<(), String> {
                 } else {
                     let unavailable_since =
                         *tray_unavailable_since.get_or_insert_with(Instant::now);
-                    if !tray_failure_notified
-                        && unavailable_since.elapsed() >= TRAY_STARTUP_GRACE
-                    {
+                    if !tray_failure_notified && unavailable_since.elapsed() >= TRAY_STARTUP_GRACE {
                         let message = "The desktop has not provided a system tray host yet.";
                         log::warn!("{message}");
                         crate::notifications::notify_background_failure(
@@ -357,41 +365,50 @@ pub fn run_background_service() -> Result<(), String> {
             tray_unavailable_since = None;
         }
 
-        let effect_settings = keyboard_effect::load_settings();
-        if let Err(error) = effects.tick(effect_settings) {
-            log::warn!("Keyboard effect stopped: {error}");
-            if last_effect_failure.as_deref() != Some(error.as_str()) {
-                crate::notifications::notify_background_failure(
-                    "Keyboard effect stopped",
-                    &error,
-                );
+        if has_rgb_keyboard {
+            let effect_settings = keyboard_effect::load_settings();
+            if let Err(error) = effects.tick(effect_settings) {
+                log::warn!("Keyboard effect stopped: {error}");
+                if last_effect_failure.as_deref() != Some(error.as_str()) {
+                    crate::notifications::notify_background_failure(
+                        "Keyboard effect stopped",
+                        &error,
+                    );
+                }
+                last_effect_failure = Some(error.clone());
+                effects.fail(effect_settings, error.clone());
+                if let Err(save_error) = keyboard_idle::set_login_autostart(
+                    keyboard_idle::load_timeout() > 0
+                        || keyboard_idle::load_minimize_to_tray()
+                        || system_controls::persistent_enabled()
+                        || keyboard_remap::load_settings().enabled
+                        || crate::notifications::load_preferences().any_enabled(),
+                ) {
+                    log::warn!(
+                        "Could not update login startup after the keyboard effect failed: {save_error}"
+                    );
+                }
+            } else {
+                last_effect_failure = None;
             }
-            last_effect_failure = Some(error.clone());
-            effects.fail(effect_settings, error.clone());
-            if let Err(save_error) = keyboard_idle::set_login_autostart(
-                keyboard_idle::load_timeout() > 0
-                    || keyboard_idle::load_minimize_to_tray()
-                    || system_controls::persistent_enabled()
-                    || keyboard_remap::load_settings().enabled
-                    || crate::notifications::load_preferences().any_enabled(),
-            ) {
-                log::warn!("Could not update login startup after the keyboard effect failed: {save_error}");
-            }
-        } else {
-            last_effect_failure = None;
         }
 
         let timeout = keyboard_idle::load_timeout();
         if timeout != last_timeout {
-            idle.set_timeout(timeout);
+            if let Some(idle) = &idle {
+                idle.set_timeout(timeout);
+            }
             last_timeout = timeout;
         }
         let keep_off_after_timeout = keyboard_idle::load_keep_off_after_timeout();
         if keep_off_after_timeout != last_keep_off_after_timeout {
-            idle.set_keep_off_after_timeout(keep_off_after_timeout);
+            if let Some(idle) = &idle {
+                idle.set_keep_off_after_timeout(keep_off_after_timeout);
+            }
             last_keep_off_after_timeout = keep_off_after_timeout;
         }
-        if Instant::now() >= next_brightness_poll
+        if let Some(idle) = &idle
+            && Instant::now() >= next_brightness_poll
             && !idle.is_transitioning()
             && !idle.is_dimmed()
         {
@@ -399,16 +416,16 @@ pub fn run_background_service() -> Result<(), String> {
             if let Ok(bus) = AcerControlDBus::new() {
                 if let Ok(brightness) = bus.current_keyboard_brightness() {
                     let kept_off_after_timeout = idle.is_kept_off_after_timeout();
-                    let manual_brightness_change = brightness != last_brightness
-                        || (kept_off_after_timeout && brightness > 0);
+                    let manual_brightness_change =
+                        brightness != last_brightness || (kept_off_after_timeout && brightness > 0);
                     let timeout_zero = kept_off_after_timeout
                         && brightness == 0
-                        && bus
-                            .keyboard_brightness()
-                            .is_ok_and(|saved| saved > 0);
+                        && bus.keyboard_brightness().is_ok_and(|saved| saved > 0);
                     if manual_brightness_change && !timeout_zero {
                         if let Err(error) = bus.set_keyboard_brightness(brightness) {
-                            log::warn!("Could not save desktop keyboard brightness change: {error}");
+                            log::warn!(
+                                "Could not save desktop keyboard brightness change: {error}"
+                            );
                             if last_brightness_failure.as_deref() != Some(error.as_str()) {
                                 crate::notifications::notify_background_failure(
                                     "Keyboard brightness could not be saved",
@@ -421,7 +438,9 @@ pub fn run_background_service() -> Result<(), String> {
                             idle.set_brightness(brightness);
                             last_brightness = brightness;
                             if let Err(error) = effects.reapply_color() {
-                                log::warn!("Could not reapply the active keyboard effect after a brightness change: {error}");
+                                log::warn!(
+                                    "Could not reapply the active keyboard effect after a brightness change: {error}"
+                                );
                                 crate::notifications::notify_background_failure(
                                     "Keyboard effect could not be restored",
                                     &error,

@@ -4,32 +4,77 @@ const SERVICE: &str = "io.github.stanlysilas.AcerControl";
 const PATH: &str = "/io/github/stanlysilas/AcerControl";
 const INTERFACE: &str = "io.github.stanlysilas.AcerControl";
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct HardwareCapabilities {
+    pub rgb_keyboard: bool,
+    pub experimental_rgb_keyboard: bool,
+    pub rgb_animations: bool,
+    pub breathing: bool,
+    pub fan_modes: bool,
+    pub experimental_fan_modes: bool,
+    pub software_fan_curves: bool,
+    pub flexicharger: bool,
+    pub battery_health_mode: bool,
+    pub system_switches: bool,
+}
+
 pub struct AcerControlDBus {
     connection: Connection,
 }
 
 impl AcerControlDBus {
     pub fn new() -> Result<Self, String> {
-        let connection = Connection::system()
-            .map_err(|e| e.to_string())?;
+        let connection = Connection::system().map_err(|e| e.to_string())?;
 
         Ok(Self { connection })
     }
 
     fn proxy(&self) -> Result<Proxy<'_>, String> {
-        Proxy::new(
-            &self.connection,
-            SERVICE,
-            PATH,
-            INTERFACE,
-        )
-        .map_err(|e| e.to_string())
+        Proxy::new(&self.connection, SERVICE, PATH, INTERFACE).map_err(|e| e.to_string())
     }
 
     pub fn version(&self) -> Result<String, String> {
         let proxy = self.proxy()?;
 
         proxy.call("GetVersion", &()).map_err(|e| e.to_string())
+    }
+
+    pub fn hardware_capabilities(&self) -> Result<HardwareCapabilities, String> {
+        let (
+            rgb_keyboard,
+            rgb_animations,
+            breathing,
+            _,
+            fan_modes,
+            experimental_fan_modes,
+            software_fan_curves,
+            flexicharger,
+            system_switches,
+            _,
+        ): (bool, bool, bool, bool, bool, bool, bool, bool, bool, bool) = self
+            .proxy()?
+            .call("GetHardwareCapabilities", &())
+            .map_err(|error| error.to_string())?;
+        let experimental_rgb_keyboard = self
+            .proxy()?
+            .call("GetExperimentalRgbKeyboard", &())
+            .unwrap_or(false);
+        let battery_health_mode = self
+            .proxy()?
+            .call("GetBatteryHealthModeAvailable", &())
+            .unwrap_or(false);
+        Ok(HardwareCapabilities {
+            rgb_keyboard,
+            experimental_rgb_keyboard,
+            rgb_animations,
+            breathing,
+            fan_modes,
+            experimental_fan_modes,
+            software_fan_curves,
+            flexicharger,
+            battery_health_mode,
+            system_switches,
+        })
     }
 
     pub fn key_remap_device_status(&self) -> Result<String, String> {
@@ -106,6 +151,18 @@ impl AcerControlDBus {
             .map_err(|e| e.to_string())
     }
 
+    pub fn battery_health_mode(&self) -> Result<bool, String> {
+        self.proxy()?
+            .call("GetBatteryHealthMode", &())
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn set_battery_health_mode(&self, enabled: bool) -> Result<(), String> {
+        self.proxy()?
+            .call::<_, _, ()>("SetBatteryHealthMode", &enabled)
+            .map_err(|error| error.to_string())
+    }
+
     // Temporarily hidden with the Performance Modes UI; keep for later restoration.
     // pub fn performance_mode_details(&self) -> Result<Option<(u8, String)>, String> {
     //     let (known, id, name): (bool, u8, String) = self
@@ -163,28 +220,15 @@ impl AcerControlDBus {
             .map_err(|e| e.to_string())
     }
 
-    pub fn set_keyboard_color(
-        &self,
-        red: u8,
-        green: u8,
-        blue: u8,
-    ) -> Result<(), String> {
+    pub fn set_keyboard_color(&self, red: u8, green: u8, blue: u8) -> Result<(), String> {
         let proxy = self.proxy()?;
 
         proxy
-            .call::<_, _, ()>(
-                "SetKeyboardColor",
-                &(red, green, blue),
-            )
+            .call::<_, _, ()>("SetKeyboardColor", &(red, green, blue))
             .map_err(|e| e.to_string())
     }
 
-    pub fn set_keyboard_color_transient(
-        &self,
-        red: u8,
-        green: u8,
-        blue: u8,
-    ) -> Result<(), String> {
+    pub fn set_keyboard_color_transient(&self, red: u8, green: u8, blue: u8) -> Result<(), String> {
         self.proxy()?
             .call::<_, _, ()>("SetKeyboardColorTransient", &(red, green, blue))
             .map_err(|e| e.to_string())
@@ -208,7 +252,9 @@ impl AcerControlDBus {
 
     pub fn set_fan_curve(&self, points: [u8; 8]) -> Result<(), String> {
         let proxy = self.proxy()?;
-        proxy.call::<_, _, ()>("SetFanCurve", &(points.to_vec())).map_err(|e| e.to_string())
+        proxy
+            .call::<_, _, ()>("SetFanCurve", &(points.to_vec()))
+            .map_err(|e| e.to_string())
     }
 
     pub fn fan_max_selected(&self) -> Result<bool, String> {
@@ -218,15 +264,27 @@ impl AcerControlDBus {
             .map_err(|e| e.to_string())
     }
 
+    pub fn fan_mode_status(&self) -> Result<u8, String> {
+        self.proxy()?
+            .call("GetFanModeStatus", &())
+            .map_err(|error| error.to_string())
+    }
+
     pub fn fan_curve_selected(&self) -> Result<bool, String> {
         let proxy = self.proxy()?;
-        proxy.call("GetFanCurveSelected", &()).map_err(|e| e.to_string())
+        proxy
+            .call("GetFanCurveSelected", &())
+            .map_err(|e| e.to_string())
     }
 
     pub fn fan_curve_points(&self) -> Result<[u8; 8], String> {
         let proxy = self.proxy()?;
-        let points: Vec<u8> = proxy.call("GetFanCurvePoints", &()).map_err(|e| e.to_string())?;
-        points.try_into().map_err(|_| "Daemon returned an invalid fan curve".to_string())
+        let points: Vec<u8> = proxy
+            .call("GetFanCurvePoints", &())
+            .map_err(|e| e.to_string())?;
+        points
+            .try_into()
+            .map_err(|_| "Daemon returned an invalid fan curve".to_string())
     }
 
     pub fn start_breathing(&self) -> Result<(), String> {

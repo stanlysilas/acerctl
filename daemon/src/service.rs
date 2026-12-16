@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::animation::HardwareAnimationBackend;
-use crate::backend::{HardwareBackend, PerformanceModeStatus};
+use crate::backend::{FanModeStatus, HardwareBackend, HardwareCapabilities, PerformanceModeStatus};
 use crate::keyboard_remap::{self, KeyboardRemapManager, Mapping};
 
 pub struct AcerService {
@@ -20,6 +20,10 @@ impl AcerService {
             animation_backend,
             keyboard_remap: KeyboardRemapManager::default(),
         }
+    }
+
+    pub fn get_hardware_capabilities(&self) -> HardwareCapabilities {
+        self.backend.capabilities()
     }
 
     pub fn get_key_remap_device_status(&self) -> String {
@@ -50,9 +54,7 @@ impl AcerService {
         self.keyboard_remap.stop();
     }
 
-    pub fn get_keyboard_brightness(
-        &self,
-    ) -> Result<u8, String> {
+    pub fn get_keyboard_brightness(&self) -> Result<u8, String> {
         self.backend.get_keyboard_brightness()
     }
 
@@ -60,23 +62,15 @@ impl AcerService {
         self.backend.get_current_keyboard_brightness()
     }
 
-    pub fn set_keyboard_brightness(
-        &self,
-        value: u8,
-    ) -> Result<(), String> {
+    pub fn set_keyboard_brightness(&self, value: u8) -> Result<(), String> {
         self.backend.set_keyboard_brightness(value)
     }
 
-    pub fn set_keyboard_brightness_transient(
-        &self,
-        value: u8,
-    ) -> Result<(), String> {
+    pub fn set_keyboard_brightness_transient(&self, value: u8) -> Result<(), String> {
         self.backend.set_keyboard_brightness_transient(value)
     }
 
-    pub fn get_keyboard_color(
-        &self,
-    ) -> Result<(u8, u8, u8), String> {
+    pub fn get_keyboard_color(&self) -> Result<(u8, u8, u8), String> {
         self.backend.get_keyboard_color()
     }
 
@@ -91,6 +85,14 @@ impl AcerService {
         stop: u8,
     ) -> Result<(), String> {
         self.backend.set_flexicharger_limits(enabled, start, stop)
+    }
+
+    pub fn get_battery_health_mode(&self) -> Result<bool, String> {
+        self.backend.get_battery_health_mode()
+    }
+
+    pub fn set_battery_health_mode(&self, enabled: bool) -> Result<(), String> {
+        self.backend.set_battery_health_mode(enabled)
     }
 
     pub fn get_performance_mode(&self) -> Result<Option<u8>, String> {
@@ -117,12 +119,7 @@ impl AcerService {
         self.backend.get_gpu_fan_rpm()
     }
 
-    pub fn set_keyboard_color(
-        &self,
-        r: u8,
-        g: u8,
-        b: u8,
-    ) -> Result<(), String> {
+    pub fn set_keyboard_color(&self, r: u8, g: u8, b: u8) -> Result<(), String> {
         self.backend.set_keyboard_color(r, g, b)
     }
 
@@ -148,6 +145,10 @@ impl AcerService {
 
     pub fn fan_max_selected(&self) -> bool {
         self.backend.fan_max_selected()
+    }
+
+    pub fn fan_mode_status(&self) -> FanModeStatus {
+        self.backend.fan_mode_status()
     }
 
     pub fn fan_curve_selected(&self) -> bool {

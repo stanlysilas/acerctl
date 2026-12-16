@@ -16,6 +16,15 @@ window. AcerCtl keeps a background listener and tray icon available for the
 shortcut, and starts them with your desktop session so the window can also be
 reopened after it has been closed.
 
+For experimental Nitro/Predator support, AcerCtl uses the optional
+four-zone attributes from a separately installed
+[Linuwu-Sense module](https://github.com/0x7375646F/Linuwu-Sense). The page is
+available only when both `per_zone_mode` and `four_zone_mode` are exposed. The
+current controls apply one color to all four zones. Some newer keyboards can
+accept these module writes without visibly changing the LEDs, so treat RGB as
+unverified on your exact model. Missing RGB attributes do not disable fan
+controls.
+
 The keyboard brightness **Fn + -** and **Fn + +** keys are sent to Linux as
 individual firmware hotkey events. The driver receives no key-release state in
 the supplied logs, so holding a key can repeat only when the laptop firmware

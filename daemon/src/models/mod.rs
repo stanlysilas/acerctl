@@ -1,3 +1,4 @@
+pub mod acer_wmi;
 pub mod alg_family;
 pub mod flexicharger;
 pub mod performance;
@@ -11,7 +12,10 @@ use std::path::PathBuf;
 /// kernels expose the same device on the platform bus. Checking both keeps the
 /// daemon independent of the kernel version and distribution.
 pub(crate) fn find_device_attribute(name: &str) -> Result<Option<PathBuf>, String> {
-    find_device_attribute_in(&["/sys/bus/acpi/devices", "/sys/bus/platform/devices"], name)
+    find_device_attribute_in(
+        &["/sys/bus/acpi/devices", "/sys/bus/platform/devices"],
+        name,
+    )
 }
 
 fn find_device_attribute_in(dirs: &[&str], name: &str) -> Result<Option<PathBuf>, String> {
@@ -23,11 +27,7 @@ fn find_device_attribute_in(dirs: &[&str], name: &str) -> Result<Option<PathBuf>
             Err(error) => return Err(format!("Could not inspect {dir}: {error}")),
         };
         for entry in entries.flatten() {
-            if !entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with("CLV0001:")
-            {
+            if !entry.file_name().to_string_lossy().starts_with("CLV0001:") {
                 continue;
             }
             let path = entry.path().join(name);
@@ -52,10 +52,8 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root = std::env::temp_dir().join(format!(
-            "acerctl-models-{}-{unique}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("acerctl-models-{}-{unique}", std::process::id()));
         std::fs::create_dir_all(root.join("acpi/CLV0001:00")).unwrap();
         std::fs::create_dir_all(root.join("platform/CLV0001:00")).unwrap();
         root
