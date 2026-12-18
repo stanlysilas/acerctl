@@ -40,59 +40,50 @@ impl ControlCenter {
         } else {
             "Automatic assumed"
         };
-        let cpu_cards = row![
-            dashboard_metric(
-                "Processor temperature",
-                latest
-                    .cpu_temp
-                    .map(|v| format!("{v}°C"))
-                    .unwrap_or_else(|| "Unavailable".into()),
-                "Live sensor",
-                "microchip",
-                history_cpu_color,
-                spark_values(&self.dashboard_samples, ChartMode::Temperature, true),
-            ),
-            dashboard_metric(
-                "Processor fan",
-                latest
-                    .cpu_fan
-                    .map(format_rpm)
-                    .unwrap_or_else(|| "Unavailable".into()),
-                &format!("Fan mode · {fan_mode}"),
-                "fan",
-                history_cpu_color,
-                spark_values(&self.dashboard_samples, ChartMode::Fans, true),
-            ),
-        ]
-        .spacing(12)
-        .width(Fill);
-        let gpu_cards = row![
-            dashboard_metric(
-                "Graphics processor temperature",
-                latest
-                    .gpu_temp
-                    .map(|v| format!("{v}°C"))
-                    .unwrap_or_else(|| "Unavailable".into()),
-                &format!("{} · Live sensor", self.gpu_vendor.name()),
-                "gauge-high",
-                history_gpu_color,
-                spark_values(&self.dashboard_samples, ChartMode::Temperature, false),
-            ),
-            dashboard_metric(
-                "Graphics processor fan",
-                latest
-                    .gpu_fan
-                    .map(format_rpm)
-                    .unwrap_or_else(|| "Unavailable".into()),
-                &format!("Fan mode · {fan_mode}"),
-                "fan",
-                history_gpu_color,
-                spark_values(&self.dashboard_samples, ChartMode::Fans, false),
-            ),
-        ]
-        .spacing(12)
-        .width(Fill);
-        let cards = column![cpu_cards, gpu_cards].spacing(10).width(Fill);
+        let cpu_temperature = dashboard_metric(
+            "Processor temperature",
+            latest
+                .cpu_temp
+                .map(|v| format!("{v}°C"))
+                .unwrap_or_else(|| "Unavailable".into()),
+            "Live sensor",
+            "microchip",
+            history_cpu_color,
+            spark_values(&self.dashboard_samples, ChartMode::Temperature, true),
+        );
+        let cpu_fan = dashboard_metric(
+            "Processor fan",
+            latest
+                .cpu_fan
+                .map(format_rpm)
+                .unwrap_or_else(|| "Unavailable".into()),
+            &format!("Fan mode · {fan_mode}"),
+            "fan",
+            history_cpu_color,
+            spark_values(&self.dashboard_samples, ChartMode::Fans, true),
+        );
+        let gpu_temperature = dashboard_metric(
+            "Graphics processor temperature",
+            latest
+                .gpu_temp
+                .map(|v| format!("{v}°C"))
+                .unwrap_or_else(|| "Unavailable".into()),
+            &format!("{} · Live sensor", self.gpu_vendor.name()),
+            "gauge-high",
+            history_gpu_color,
+            spark_values(&self.dashboard_samples, ChartMode::Temperature, false),
+        );
+        let gpu_fan = dashboard_metric(
+            "Graphics processor fan",
+            latest
+                .gpu_fan
+                .map(format_rpm)
+                .unwrap_or_else(|| "Unavailable".into()),
+            &format!("Fan mode · {fan_mode}"),
+            "fan",
+            history_gpu_color,
+            spark_values(&self.dashboard_samples, ChartMode::Fans, false),
+        );
 
         let (preset_badge, preset_details) = match &self.last_applied_preset {
             Some((name, source, true)) => ("Applied", format!("{source} preset · {name}")),
@@ -102,39 +93,75 @@ impl ControlCenter {
                 "Apply a ready-to-use or saved preset to see it here.".to_owned(),
             ),
         };
-        let preset_detail: Element<'_, Message> = if self.last_applied_preset.is_some() {
-            text(preset_details)
-                .size(12)
-                .style(theme::muted_text_style)
-                .into()
-        } else {
-            row![
-                text(preset_details)
-                    .size(12)
-                    .style(theme::muted_text_style)
-                    .width(Fill),
-                components::compact_action_button(
-                    "Open presets",
-                    Some(Message::Navigate(Page::Profiles)),
-                ),
-            ]
-            .spacing(10)
-            .align_y(Alignment::Center)
-            .into()
-        };
+        let preset_detail: Element<'_, Message> = text(preset_details)
+            .size(12)
+            .style(theme::muted_text_style)
+            .into();
         let preset_status_card = panel(
             column![
                 row![
+                    fa_icon_solid::<Theme>(Page::Profiles.icon())
+                        .size(14.0_f32)
+                        .style(theme::accent_text_style),
                     components::section_title("Last applied preset"),
                     iced::widget::Space::new().width(Fill),
                     compact_badge(preset_badge),
                 ]
+                .spacing(9)
                 .width(Fill)
                 .align_y(Alignment::Center),
                 preset_detail,
+                rule::horizontal(1),
+                row![
+                    iced::widget::Space::new().width(Fill),
+                    components::compact_action_icon_button(
+                        "arrow-up-right-from-square",
+                        "Open presets",
+                        Some(Message::Navigate(Page::Profiles)),
+                    ),
+                ]
+                .width(Fill)
+                .align_y(Alignment::Center),
             ]
-            .spacing(8),
+            .spacing(10),
         );
+
+        let performance_card = self.hardware_capabilities.performance_modes.then(|| {
+            let current = self
+                .performance_status
+                .as_ref()
+                .and_then(|status| status.as_ref().ok())
+                .and_then(|status| status.as_ref())
+                .map(|(_, name)| name.as_str())
+                .unwrap_or("Unavailable");
+            panel(
+                column![
+                    row![
+                        fa_icon_solid::<Theme>("gauge-high")
+                            .size(14.0_f32)
+                            .style(theme::accent_text_style),
+                        components::section_title("Performance mode"),
+                        iced::widget::Space::new().width(Fill),
+                    ]
+                    .spacing(9)
+                    .width(Fill)
+                    .align_y(Alignment::Center),
+                    text(current).size(16).style(theme::text_style),
+                    rule::horizontal(1),
+                    row![
+                        iced::widget::Space::new().width(Fill),
+                        components::compact_action_icon_button(
+                            "arrow-up-right-from-square",
+                            "Open performance modes",
+                            Some(Message::Navigate(Page::Performance)),
+                        ),
+                    ]
+                    .width(Fill)
+                    .align_y(Alignment::Center),
+                ]
+                .spacing(10),
+            )
+        });
 
         let temp_selected = self.chart_mode == ChartMode::Temperature;
         let chart_header = row![
@@ -293,7 +320,21 @@ impl ControlCenter {
             .spacing(10),
         );
 
-        column![cards, preset_status_card, chart_panel, rgb_panel]
+        let telemetry_grid = column![
+            row![cpu_temperature, cpu_fan].spacing(12).width(Fill),
+            row![gpu_temperature, gpu_fan].spacing(12).width(Fill),
+        ]
+        .spacing(10)
+        .width(Fill);
+        let status_cards: Element<'_, Message> = if let Some(performance_card) = performance_card {
+            row![preset_status_card, performance_card]
+                .spacing(12)
+                .width(Fill)
+                .into()
+        } else {
+            preset_status_card.into()
+        };
+        column![telemetry_grid, status_cards, chart_panel, rgb_panel]
             .spacing(14)
             .width(Fill)
             .into()

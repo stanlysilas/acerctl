@@ -16,6 +16,7 @@ pub struct HardwareCapabilities {
     pub flexicharger: bool,
     pub battery_health_mode: bool,
     pub system_switches: bool,
+    pub performance_modes: bool,
 }
 
 pub struct AcerControlDBus {
@@ -24,13 +25,20 @@ pub struct AcerControlDBus {
 
 impl AcerControlDBus {
     pub fn new() -> Result<Self, String> {
-        let connection = Connection::system().map_err(|e| e.to_string())?;
+        let connection = Connection::system()
+            .map_err(|e| e.to_string())?;
 
         Ok(Self { connection })
     }
 
     fn proxy(&self) -> Result<Proxy<'_>, String> {
-        Proxy::new(&self.connection, SERVICE, PATH, INTERFACE).map_err(|e| e.to_string())
+        Proxy::new(
+            &self.connection,
+            SERVICE,
+            PATH,
+            INTERFACE,
+        )
+        .map_err(|e| e.to_string())
     }
 
     pub fn version(&self) -> Result<String, String> {
@@ -50,7 +58,7 @@ impl AcerControlDBus {
             software_fan_curves,
             flexicharger,
             system_switches,
-            _,
+            performance_modes,
         ): (bool, bool, bool, bool, bool, bool, bool, bool, bool, bool) = self
             .proxy()?
             .call("GetHardwareCapabilities", &())
@@ -74,6 +82,7 @@ impl AcerControlDBus {
             flexicharger,
             battery_health_mode,
             system_switches,
+            performance_modes,
         })
     }
 
@@ -163,14 +172,25 @@ impl AcerControlDBus {
             .map_err(|error| error.to_string())
     }
 
-    // Temporarily hidden with the Performance Modes UI; keep for later restoration.
-    // pub fn performance_mode_details(&self) -> Result<Option<(u8, String)>, String> {
-    //     let (known, id, name): (bool, u8, String) = self
-    //         .proxy()?
-    //         .call("GetPerformanceModeDetails", &())
-    //         .map_err(|e| e.to_string())?;
-    //     Ok(known.then_some((id, name)))
-    // }
+    pub fn performance_mode_details(&self) -> Result<Option<(u8, String)>, String> {
+        let (known, id, name): (bool, u8, String) = self
+            .proxy()?
+            .call("GetPerformanceModeDetails", &())
+            .map_err(|e| e.to_string())?;
+        Ok(known.then_some((id, name)))
+    }
+
+    pub fn set_performance_mode(&self, mode: u8) -> Result<(), String> {
+        self.proxy()?
+            .call::<_, _, ()>("SetPerformanceMode", &mode)
+            .map_err(|error| error.to_string())
+    }
+
+    pub fn performance_mode_options(&self) -> Result<Vec<(u8, String)>, String> {
+        self.proxy()?
+            .call("GetPerformanceModeOptions", &())
+            .map_err(|error| error.to_string())
+    }
 
     pub fn cpu_temperature(&self) -> Result<i32, String> {
         self.proxy()?
@@ -220,15 +240,28 @@ impl AcerControlDBus {
             .map_err(|e| e.to_string())
     }
 
-    pub fn set_keyboard_color(&self, red: u8, green: u8, blue: u8) -> Result<(), String> {
+    pub fn set_keyboard_color(
+        &self,
+        red: u8,
+        green: u8,
+        blue: u8,
+    ) -> Result<(), String> {
         let proxy = self.proxy()?;
 
         proxy
-            .call::<_, _, ()>("SetKeyboardColor", &(red, green, blue))
+            .call::<_, _, ()>(
+                "SetKeyboardColor",
+                &(red, green, blue),
+            )
             .map_err(|e| e.to_string())
     }
 
-    pub fn set_keyboard_color_transient(&self, red: u8, green: u8, blue: u8) -> Result<(), String> {
+    pub fn set_keyboard_color_transient(
+        &self,
+        red: u8,
+        green: u8,
+        blue: u8,
+    ) -> Result<(), String> {
         self.proxy()?
             .call::<_, _, ()>("SetKeyboardColorTransient", &(red, green, blue))
             .map_err(|e| e.to_string())
@@ -252,9 +285,7 @@ impl AcerControlDBus {
 
     pub fn set_fan_curve(&self, points: [u8; 8]) -> Result<(), String> {
         let proxy = self.proxy()?;
-        proxy
-            .call::<_, _, ()>("SetFanCurve", &(points.to_vec()))
-            .map_err(|e| e.to_string())
+        proxy.call::<_, _, ()>("SetFanCurve", &(points.to_vec())).map_err(|e| e.to_string())
     }
 
     pub fn fan_max_selected(&self) -> Result<bool, String> {
@@ -272,19 +303,13 @@ impl AcerControlDBus {
 
     pub fn fan_curve_selected(&self) -> Result<bool, String> {
         let proxy = self.proxy()?;
-        proxy
-            .call("GetFanCurveSelected", &())
-            .map_err(|e| e.to_string())
+        proxy.call("GetFanCurveSelected", &()).map_err(|e| e.to_string())
     }
 
     pub fn fan_curve_points(&self) -> Result<[u8; 8], String> {
         let proxy = self.proxy()?;
-        let points: Vec<u8> = proxy
-            .call("GetFanCurvePoints", &())
-            .map_err(|e| e.to_string())?;
-        points
-            .try_into()
-            .map_err(|_| "Daemon returned an invalid fan curve".to_string())
+        let points: Vec<u8> = proxy.call("GetFanCurvePoints", &()).map_err(|e| e.to_string())?;
+        points.try_into().map_err(|_| "Daemon returned an invalid fan curve".to_string())
     }
 
     pub fn start_breathing(&self) -> Result<(), String> {

@@ -4,8 +4,10 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::animation::HardwareAnimationBackend;
-use crate::backend::{FanModeStatus, HardwareBackend, HardwareCapabilities};
+use crate::backend::{FanModeStatus, HardwareBackend, HardwareCapabilities, PerformanceModeStatus};
 use crate::hardware::{BatteryHealthControl, parse_charge_types};
+use crate::models::performance;
+use crate::models::platform_profile;
 
 const FAN_SPEED: &str = "fan_speed";
 const PER_ZONE_MODE: &str = "four_zoned_kb/per_zone_mode";
@@ -53,6 +55,7 @@ impl AcerWmiBackend {
             && !capabilities.rgb_keyboard
             && !capabilities.battery_health_mode
             && backend.acer_hwmon_path.is_none()
+            && !capabilities.performance_modes
         {
             return Err("No supported Acer WMI interfaces are available".into());
         }
@@ -315,8 +318,30 @@ impl HardwareBackend for AcerWmiBackend {
             flexicharger: false,
             battery_health_mode: self.battery_health_control.is_some(),
             system_switches: false,
-            performance_modes: false,
+            performance_modes: platform_profile::can_set_mode(),
         }
+    }
+
+    fn get_performance_mode(&self) -> Result<Option<u8>, String> {
+        self.get_performance_mode_status()
+            .map(|mode| mode.map(|status| status.id))
+    }
+
+    fn get_performance_mode_status(&self) -> Result<Option<PerformanceModeStatus>, String> {
+        platform_profile::read_status()
+    }
+
+    fn get_performance_mode_options(&self) -> Result<Vec<PerformanceModeStatus>, String> {
+        platform_profile::options()
+    }
+
+    fn set_performance_mode(&self, mode: u8) -> Result<(), String> {
+        if platform_profile::requires_external_power(mode)
+            && !platform_profile::read_status()?.is_some_and(|current| current.id == mode)
+        {
+            performance::check_thermal_headroom(self.get_cpu_temperature())?;
+        }
+        platform_profile::set_mode(mode)
     }
 
     fn get_keyboard_brightness(&self) -> Result<u8, String> {

@@ -98,8 +98,8 @@ interface and any unique sensor or battery-control path that passed probing.
 | Detected path | Selection | Policy boundary |
 | --- | --- | --- |
 | ALG family | Acer DMI identity and the project `acer_acpi` interface reported by the C library | Existing ALG-family controls, with feature and write validation in the backend. The project supports the whole ALG family; AL15G-52 is verified. The documented live fan RPM check is AL15G-53 BIOS 1.07.01TACI1. |
-| Aspire 7 A715-79G | Separate strict product, board and `acer_acpi` interface identity | Experimental Automatic/Max path. Startup requests Automatic; fan controls are hidden if that request fails. It is not an ALG model. |
-| Generic Acer kernel interfaces | Acer vendor DMI plus a unique `acer` hwmon path, supported battery-health path, or matching Nitro/Predator Linuwu-Sense path | Telemetry is read-only. Battery health requires an explicit user action and readback. Linuwu-Sense fan writes are limited to explicit Automatic/Max and checked by readback. |
+| Aspire 7 A715-79G | Separate strict product, board and `acer_acpi` interface identity | Experimental Automatic/Max path. Startup requests Automatic; fan controls are hidden if that request fails. It is not an ALG model. The ALG-specific profile mapping is not used; a recognized kernel platform-profile provider may be exposed independently. |
+| Generic Acer kernel interfaces | Acer vendor DMI plus a unique `acer` hwmon path, supported battery-health path, matching Nitro/Predator Linuwu-Sense path, or Acer-named platform-profile provider | Telemetry is read-only. Battery health requires an explicit user action and readback. Linuwu-Sense fan writes are limited to explicit Automatic/Max and checked by readback. Performance profiles use only the provider's recognized writable choices and are read back after an explicit Apply. |
 
 The internal enum name `AcerWmi` labels the generic kernel-interface backend;
 it does not mean that AcerCtl writes the upstream Linux `acer_wmi` fan
@@ -220,6 +220,12 @@ so they require deliberate cross-checking with supported hardware paths.
   checked against readback. Native Acer WMI PWM attributes are not written.
 - Battery health mode requires explicit action and readback. FlexiCharger
   accepts firmware-advertised limits and verifies the result.
+- Performance changes require an explicit Apply action, a currently recognized
+  profile and external power for higher-power choices. When a CPU temperature
+  sensor is readable, the daemon blocks a new higher-power choice at 90°C.
+  The direct ALG driver path additionally checks the AL15G model/BIOS allowlist,
+  PSF4 capability and CPCM value, serializes writes, and verifies CPCM readback.
+  Readback confirms the reported profile, not actual power or thermal results.
 
 These are guardrails in the software paths, not a guarantee about untested
 firmware. See [Cooling](cooling.md), [Battery](battery.md) and

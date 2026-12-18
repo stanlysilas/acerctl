@@ -36,41 +36,17 @@ impl ControlCenter {
             }
             let buttons: Element<'_, Message> = if self.hardware_capabilities.software_fan_curves {
                 row![
-                    components::choice_button(
-                        "AcerCtl",
-                        !self.fan_mode_read_only && self.fan_mode == components::FanMode::AcerCtl,
-                        Message::SetFanMode(components::FanMode::AcerCtl)
-                    ),
-                    components::choice_button(
-                        "Automatic",
-                        !self.fan_mode_read_only && self.fan_mode == components::FanMode::Auto,
-                        Message::SetFanMode(components::FanMode::Auto)
-                    ),
-                    components::choice_button(
-                        "Max",
-                        !self.fan_mode_read_only && self.fan_mode == components::FanMode::Max,
-                        Message::SetFanMode(components::FanMode::Max)
-                    ),
-                    components::choice_button(
-                        "Custom",
-                        !self.fan_mode_read_only && self.fan_mode == components::FanMode::Custom,
-                        Message::SetFanMode(components::FanMode::Custom)
-                    ),
+                    components::choice_button("AcerCtl", !self.fan_mode_read_only && self.fan_mode == components::FanMode::AcerCtl, Message::SetFanMode(components::FanMode::AcerCtl)),
+                    components::choice_button("Automatic", !self.fan_mode_read_only && self.fan_mode == components::FanMode::Auto, Message::SetFanMode(components::FanMode::Auto)),
+                    components::choice_button("Max", !self.fan_mode_read_only && self.fan_mode == components::FanMode::Max, Message::SetFanMode(components::FanMode::Max)),
+                    components::choice_button("Custom", !self.fan_mode_read_only && self.fan_mode == components::FanMode::Custom, Message::SetFanMode(components::FanMode::Custom)),
                 ]
                 .spacing(10)
                 .into()
             } else {
                 row![
-                    components::choice_button(
-                        "Automatic",
-                        !self.fan_mode_read_only && self.fan_mode == components::FanMode::Auto,
-                        Message::SetFanMode(components::FanMode::Auto)
-                    ),
-                    components::choice_button(
-                        "Max",
-                        !self.fan_mode_read_only && self.fan_mode == components::FanMode::Max,
-                        Message::SetFanMode(components::FanMode::Max)
-                    ),
+                    components::choice_button("Automatic", !self.fan_mode_read_only && self.fan_mode == components::FanMode::Auto, Message::SetFanMode(components::FanMode::Auto)),
+                    components::choice_button("Max", !self.fan_mode_read_only && self.fan_mode == components::FanMode::Max, Message::SetFanMode(components::FanMode::Max)),
                 ]
                 .spacing(10)
                 .into()
@@ -86,66 +62,66 @@ impl ControlCenter {
         let curves = if self.hardware_capabilities.software_fan_curves {
             let curve_channel =
                 |name: &'static str, base: usize, values: &[u8; 8]| -> Element<'_, Message> {
-                    let enabled = self.fan_mode == components::FanMode::Custom;
-                    panel(
-                        column![
-                            text(name)
-                                .size(14)
-                                .style(move |theme| iced::widget::text::Style {
-                                    color: Some(if enabled {
-                                        theme::text(theme)
-                                    } else {
-                                        theme::muted(theme)
-                                    }),
-                                }),
-                            canvas(FanCurveGraph {
-                                points: [
-                                    values[base],
-                                    values[base + 1],
-                                    values[base + 2],
-                                    values[base + 3]
-                                ],
-                                color: if name == "Processor fan" {
-                                    history_cpu_color
+                let enabled = self.fan_mode == components::FanMode::Custom;
+                panel(
+                    column![
+                        text(name)
+                            .size(14)
+                            .style(move |theme| iced::widget::text::Style {
+                                color: Some(if enabled {
+                                    theme::text(theme)
                                 } else {
-                                    history_gpu_color
-                                },
-                                enabled
-                            })
-                            .width(Fill)
-                            .height(Length::Fixed(220.0)),
-                            curve_slider(
-                                "Point 1 · temperature",
-                                30..=79,
+                                    theme::muted(theme)
+                                }),
+                            }),
+                        canvas(FanCurveGraph {
+                            points: [
                                 values[base],
-                                base,
-                                enabled
-                            ),
-                            curve_slider(
-                                "Point 1 · fan duty",
-                                20..=100,
                                 values[base + 1],
-                                base + 1,
-                                enabled
-                            ),
-                            curve_slider(
-                                "Point 2 · temperature",
-                                31..=99,
                                 values[base + 2],
-                                base + 2,
-                                enabled
-                            ),
-                            curve_slider(
-                                "Point 2 · fan duty",
-                                20..=100,
-                                values[base + 3],
-                                base + 3,
-                                enabled
-                            )
-                        ]
-                        .spacing(8),
-                    )
-                    .into()
+                                values[base + 3]
+                            ],
+                            color: if name == "Processor fan" {
+                                history_cpu_color
+                            } else {
+                                history_gpu_color
+                            },
+                            enabled
+                        })
+                        .width(Fill)
+                        .height(Length::Fixed(220.0)),
+                        curve_slider(
+                            "Point 1 · temperature",
+                            30..=79,
+                            values[base],
+                            base,
+                            enabled
+                        ),
+                        curve_slider(
+                            "Point 1 · fan duty",
+                            20..=100,
+                            values[base + 1],
+                            base + 1,
+                            enabled
+                        ),
+                        curve_slider(
+                            "Point 2 · temperature",
+                            31..=99,
+                            values[base + 2],
+                            base + 2,
+                            enabled
+                        ),
+                        curve_slider(
+                            "Point 2 · fan duty",
+                            20..=100,
+                            values[base + 3],
+                            base + 3,
+                            enabled
+                        )
+                    ]
+                    .spacing(8),
+                )
+                .into()
                 };
             let curves_enabled = self.fan_mode == components::FanMode::Custom;
             Some(panel(column![row![components::section_title("Custom fan curve"), iced::widget::Space::new().width(Fill), components::compact_action_icon_button(

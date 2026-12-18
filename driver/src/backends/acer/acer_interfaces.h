@@ -85,6 +85,7 @@ int acer_get_active_interface_id(char **id_str);
 int acer_dchu_set_fan_mode(u32 mode);
 int acer_dchu_read_status(u8 *buffer, size_t buffer_size);
 void acer_performance_mode_record(u32 mode);
+int acer_performance_mode_set(u32 mode);
 
 #define MODULE_ALIAS_ACER_WMI() \
 	MODULE_ALIAS("wmi:" ACER_WMI_EVENT_GUID); \

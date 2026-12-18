@@ -132,13 +132,13 @@ pub fn sidebar_button(
     }
 }
 
-pub fn choice_button(
-    label: &'static str,
+pub fn choice_button<'a>(
+    label: impl Into<String> + 'a,
     selected: bool,
     message: Message,
-) -> Element<'static, Message> {
+) -> Element<'a, Message> {
     button(
-        container(text(label).size(14))
+        container(text(label.into()).size(14))
             .width(Fill)
             .align_x(Alignment::Center)
             .align_y(Alignment::Center),

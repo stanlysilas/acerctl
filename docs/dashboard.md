@@ -1,7 +1,11 @@
 # Dashboard
 
 The Dashboard gives a quick view of current hardware readings and the last
-settings preset applied.
+settings preset applied. Processor and graphics temperature/fan cards use a
+two-by-two layout. The Presets and Performance cards share a two-column row
+when Performance is supported. The history chart and keyboard-lighting card
+remain full-width in the vertical scrolling page. Preset and Performance cards
+use the same footer divider and open action as the keyboard-lighting card.
 
 ## Processor and graphics cards
 
@@ -28,3 +32,10 @@ more selected controls could not be applied.
 The card previews the keyboard's current single color, brightness, and effect,
 and includes quick palette swatches. **Open full controller** opens Keyboard
 lighting for the RGB controls, effect options, and inactivity settings.
+
+## Performance mode card
+
+When a writable, recognized profile interface is available, a card shows the
+current mode and links to **Performance modes**. The Dashboard card does not
+change the profile. See the [Performance mode guide](performance.md) for
+supported interfaces and safety limits.

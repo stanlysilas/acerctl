@@ -40,9 +40,11 @@ the separately installed [Linuwu-Sense module](https://github.com/0x7375646F/Lin
 Only **Automatic** and **Max** are offered there. AcerCtl does not change fan
 state at daemon startup or restore saved fan settings. An intermediate
 manual percentage stays **External/custom · read-only** until the user
-explicitly chooses Automatic or Max. Software curves, FlexiCharger,
-Performance controls, and Acer camera/touchpad switches remain disabled on
-this backend. These controls are experimental and need testing on each device.
+explicitly chooses Automatic or Max. Software curves, FlexiCharger, and Acer
+camera/touchpad switches remain disabled on this backend. ALG-specific
+firmware profile writes are not used; a kernel `platform_profile` may be
+available independently when the Acer driver exposes one. These controls are
+experimental and need testing on each device.
 
 **Kernel-module prerequisite:** Linuwu-Sense's installer blacklists the
 in-kernel `acer_wmi` module because it conflicts with Linuwu-Sense. AcerCtl's

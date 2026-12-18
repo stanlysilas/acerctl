@@ -1,9 +1,10 @@
 # AcerCtl: Acer Laptop Control Center for Linux
 
 **AcerCtl is an open-source Linux Acer laptop control center for fan control,
-RGB keyboard lighting, temperature monitoring, battery care, and system
-controls.** Its Rust desktop app supports X11 and Wayland and routes most
-hardware controls through a system daemon over D-Bus.
+RGB keyboard lighting, temperature monitoring, battery care, and system and
+performance controls.** Performance profiles are capability-gated. Its Rust
+desktop app supports X11 and Wayland and routes most hardware controls through
+a system daemon over D-Bus.
 
 AcerCtl is a community-built Linux alternative for selected workflows commonly
 handled by AcerSense, NitroSense, and PredatorSense. It does not include every
@@ -25,7 +26,9 @@ and community links.
 ## Acer Linux control-center features
 
 - [Dashboard](docs/dashboard.md): live CPU and GPU temperatures, fan speeds,
-  recent readings, active keyboard lighting, and the last applied preset.
+  recent readings, active keyboard lighting, supported performance mode, and
+  the last applied preset in compact two-column card rows with vertically
+  scrolling charts and keyboard controls.
 - [Acer laptop fan control on Linux](docs/cooling.md): firmware Automatic and
   Max modes where supported, an AcerCtl software curve on the ALG backend,
   editable CPU/GPU curves, and live thermal telemetry.
@@ -44,9 +47,10 @@ and community links.
 - [Maintainers](docs/maintainers.md): project contributor profiles and links.
 - Native Rust desktop app and system service, C hardware library, and DKMS
   keyboard driver, with X11 and Wayland session support.
-<!-- - [Performance profile status](docs/performance.md) is read-only and currently
-  hidden while model-specific firmware readback is investigated.
-- [Key remapping](docs/key-remapping.md) is a generic Linux software feature,
+- [Performance modes](docs/performance.md): explicit profile selection for
+  the gated ALG firmware path and Acer models whose kernel exposes a recognized
+  writable platform profile.
+<!-- - [Key remapping](docs/key-remapping.md) is a generic Linux software feature,
   not Acer firmware FlexiKey support, and is hidden from the regular sidebar. -->
 
 See the [AcerCtl documentation index](docs/index.md) for the full app guide and
@@ -85,10 +89,10 @@ documented hardware checks.
 
 | Acer model or interface | Status | Evidence and current limits |
 | --- | --- | --- |
-| **Acer ALG family**, including **AL15G-52** and **AL15G-53** | **Supported** | The project supports the whole ALG family; AL15G-52 is verified. Firmware Automatic/Max response and fan RPM were checked on AL15G-53 BIOS 1.07.01TACI1. Control-specific evidence remains tied to the tested model and BIOS. |
-| **Aspire 7 A715-79G** | **Experimental** | This is a separate Aspire model path, not an ALG model. AcerCtl has no hardware test for it. Startup requests Automatic and disables fan controls if that request fails. Software curves, FlexiCharger, Performance, and camera/touchpad EC switches are disabled. |
-| **Nitro and Predator** with a matching Linuwu-Sense group | **Experimental** | Optional firmware Automatic/Max, four-zone RGB (one color across zones), and hwmon telemetry where available. No specific model has been hardware-verified by this project; requires Linuwu-Sense installed separately. |
-| **Other Acer laptops**, including other Aspire, Swift, and TravelMate models | **Interface-detected only** | Read-only hwmon telemetry or a user-controlled battery health mode may appear when the kernel exposes the interface. This is not model-wide fan, RGB, or firmware-control support. |
+| **Acer ALG family**, including **AL15G-52** and **AL15G-53** | **Supported** | The project supports the whole ALG family; AL15G-52 is verified. Firmware Automatic/Max response and fan RPM were checked on AL15G-53 BIOS 1.07.01TACI1. Performance writes use the same allow-listed profile path for AL15G-52/-53 on that BIOS; the contributor tested the mapping on AL15G-53. |
+| **Aspire 7 A715-79G** | **Experimental** | This is a separate Aspire model path, not an ALG model. AcerCtl has no hardware test for it. Startup requests Automatic and disables fan controls if that request fails. ALG-specific performance profiles and camera/touchpad EC switches are disabled; a recognized kernel platform profile may be available if the running kernel exposes one. |
+| **Nitro and Predator** with a matching Linuwu-Sense group | **Experimental** | Optional firmware Automatic/Max, four-zone RGB (one color across zones), hwmon telemetry, and kernel platform profiles when exposed. No specific model has been hardware-verified by this project; Linuwu-Sense is installed separately. |
+| **Other Acer laptops**, including other Aspire, Swift, and TravelMate models | **Interface-detected only** | Read-only hwmon telemetry, a user-controlled battery health mode, or a recognized kernel performance profile may appear when the kernel exposes those interfaces. This is not model-wide fan, RGB, or firmware-control support. |
 
 The Aspire 7 A715-79G is a separate Acer product from the ALG family. Its
 experimental support path does not change or limit ALG-family support.
@@ -139,10 +143,15 @@ the firmware does not offer, and reads the selected limits back after applying
 them. Use **Refresh** to reread limits after changing them in BIOS. See the
 [Battery guide](docs/battery.md) for controls and limitations.
 
-The Performance status page is read-only and currently hidden while
-AL15G-53 firmware readback is investigated. A cached profile is not proof of
-the live firmware state; read the [Performance status notes](docs/performance.md)
-before treating a displayed value as confirmed.
+The Performance page and sidebar entry appear only when the daemon sees a
+writable profile interface, recognized choices, and a valid current profile.
+The same state appears as a read-only Dashboard card. The ALG firmware path is
+gated to AL15G-52/-53 BIOS `1.07.01TACI1`; other Acer models can use the kernel's
+standard platform-profile interface when it exposes Acer choices. Higher-power
+changes require external power and AcerCtl blocks them at 90°C when a CPU
+temperature reading is available. Readback confirms the reported profile ID,
+not actual power draw or temperature. See the
+[Performance mode notes](docs/performance.md) for model gates and limits.
 
 System Controls uses the laptop's Acer EC switches for camera and touchpad and
 the Linux kernel `rfkill` interface for airplane mode. A control is shown as
@@ -270,8 +279,8 @@ available settings through supported hardware, kernel, and app interfaces. A
 preset can include fan mode and curve values, keyboard RGB and effects, camera,
 touchpad and wireless states, FlexiCharger limits, appearance, and keyboard
 inactivity behavior. Hardware settings that cannot be read when a preset is
-saved are omitted. Performance Mode remains read-only and is not changed by a
-preset. Existing keyboard-lighting profiles are carried into the Presets page
+saved are omitted. Performance Mode is not included in presets and is never
+changed by one. Existing keyboard-lighting profiles are carried into the Presets page
 on first launch. The page also includes Everyday, Gaming, Battery Care, and
 Custom Cooling starter presets. Each built-in preset has checkboxes for its
 setting groups; unchecked groups retain their current values. Built-ins leave
@@ -547,13 +556,13 @@ guardrails reduce risk, but they cannot certify unknown firmware behavior.
   legacy health-mode attribute are exposed
 - Maintainers page, installation counter, update checks, and desktop notifications
 - D-Bus daemon, DKMS driver, package hooks, and initramfs integration
-- Read-only Performance status code; the page remains hidden while firmware
-  readback is investigated
+- Capability-gated performance profiles for AL15G-52/-53 on the allow-listed
+  BIOS, plus kernel platform profiles exposed for other Acer models
 
 ### Planned
 
 - Model-specific validation for additional Acer laptop and BIOS combinations
-- Broader firmware performance and battery support for other models
+- Validate performance profiles on additional model, BIOS, and kernel combinations
 - Firmware updates
 
 ## License

@@ -78,8 +78,6 @@ static long acer_ioctl_interface(struct file *file, unsigned int cmd, unsigned l
 	u32 copy_result;
 	u32 argument = (u32) arg;
 
-	u32 acer_arg;
-
 	const char str_no_if[] = "";
 	char *str_acer_if;
 	
@@ -224,10 +222,9 @@ static long acer_ioctl_interface(struct file *file, unsigned int cmd, unsigned l
 			copy_result = copy_from_user(&argument, (int32_t *) arg, sizeof(argument));
 			if (copy_result)
 				return -EFAULT;
-			acer_arg = (ACER_CMD_OPT_SUB_SET_PERF_PROF << 0x18) | (argument & 0xff);
-			status = acer_evaluate_method(ACER_CMD_OPT, acer_arg, &result);
-			if (!status)
-				acer_performance_mode_record(argument & 0xff);
+			status = acer_performance_mode_set(argument & 0xff);
+			if (status)
+				return status;
 			break;
 	}
 

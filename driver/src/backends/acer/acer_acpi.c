@@ -27,6 +27,7 @@
 #include <linux/dmi.h>
 #include <linux/delay.h>
 #include <linux/slab.h>
+#include <linux/power_supply.h>
 #include "acer_interfaces.h"
 
 #define DRIVER_NAME			"acer_acpi"
@@ -51,11 +52,10 @@ static struct acer_acpi_driver_data_t *active_driver_data = NULL;
 
 #define ACER_FLEXICHARGE_BUFFER_SIZE 256
 
-/* The read-only performance-profile status getter is exposed for the ALG
- * family, including newer BIOS revisions. It never writes firmware, so the
- * firmware itself rejects an unsupported request; other writes continue to use
- * the separately guarded ioctl paths. FlexiCharger has its own typed setter
- * below and does not use this guard. */
+/* Performance status is exposed for the ALG family. The writable sysfs path
+ * is restricted separately to AL15G-52/-53 on the BIOS revision whose
+ * firmware profile mapping and readback were contributed. FlexiCharger has
+ * its own typed setter below. */
 static bool acer_alg_status_read_supported(void)
 {
 	const char *product = dmi_get_system_info(DMI_PRODUCT_NAME);
@@ -303,109 +303,54 @@ static void acer_flexicharge_remove_attributes(struct device *dev)
 	device_remove_file(dev, &dev_attr_flexicharger_status);
 }
 
-/*
- * The perf-profile ioctl sets the mode through SCMD 0x19, which writes EC
- * command 0xD8. The same DSDT reads the current value back with an EC mailbox
- * read (command 0xD8, FDAT=0, return registers) and maps the raw byte through
- * ECPM to the 0..3 profile index. Call the firmware's own ECMD method so the
- * embedded-controller mutex and mailbox sequencing stay in the firmware's
- * hands; never poke the mailbox registers directly. If the read is not
- * available, fall back to mirroring the last mode applied through the ioctl.
- * This attribute is read-only: it never writes firmware.
- */
+/* Keep the contributor's four-profile mapping limited to the matching ALG
+ * products and BIOS. The mapping was checked on AL15G-53 and is allow-listed
+ * for AL15G-52 on the same BIOS as requested. */
 #define ACER_PERF_PROFILE_UNKNOWN 0xff
 #define ACER_PERF_PROFILE_MAX 3
-#define ACER_EC_PATH "\\_SB.PC00.LPCB.EC"
-#define ACER_EC_ECMD "ECMD"
-#define ACER_EC_PERF_PROFILE_CMD 0xd8
-
-static const u8 acer_perf_profile_from_ec[] = { 3, 2, 0, 1, 2 };
 
 static u8 acer_perf_profile_value = ACER_PERF_PROFILE_UNKNOWN;
 static DEFINE_MUTEX(acer_perf_profile_lock);
+static DEFINE_MUTEX(acer_perf_profile_control_lock);
 
 static bool acer_performance_mode_read_supported(void)
 {
 	return acer_alg_status_read_supported();
 }
 
-/*
- * Only the DSDT from BIOS 1.07.01TACI1 has been inspected. Restrict the
- * firmware getter to that exact revision rather than assuming the RAC2 build
- * uses the same EC path and ECPM table.
+/* Only BIOS 1.07.01TACI1 is mapped here. The AL15G-52 and AL15G-53 share this
+ * gate, but other ALG models or BIOS revisions must not inherit the mapping.
  */
 static bool acer_performance_mode_hw_read_supported(void)
 {
-	return dmi_match(DMI_SYS_VENDOR, "Acer") &&
-		dmi_match(DMI_PRODUCT_NAME, "Acer ALG AL15G-53") &&
+	const char *product = dmi_get_system_info(DMI_PRODUCT_NAME);
+
+	return dmi_match(DMI_SYS_VENDOR, "Acer") && product &&
+		(strstr(product, "AL15G-52") || strstr(product, "AL15G-53")) &&
 		dmi_match(DMI_BIOS_VERSION, "1.07.01TACI1");
 }
 
-static int acer_performance_mode_read_hw(u8 *mode)
+static int acer_alg_read_profile(u8 *mode)
 {
-	union acpi_object argument;
-	struct acpi_object_list input;
-	struct acpi_buffer output = { ACPI_ALLOCATE_BUFFER, NULL };
-	union acpi_object *result;
-	acpi_handle ec_handle;
+	unsigned long long flags;
+	unsigned long long current_mode;
 	acpi_status status;
-	u8 request[8] = { 0x02, 0x80, ACER_EC_PERF_PROFILE_CMD, 0x00, 0, 0, 0, 0 };
-	u8 raw;
 
-	status = acpi_get_handle(NULL, ACER_EC_PATH, &ec_handle);
+	if (!acer_performance_mode_hw_read_supported())
+		return -EOPNOTSUPP;
+
+	status = acpi_evaluate_integer(NULL, "\\PSF4", NULL, &flags);
+	if (ACPI_FAILURE(status) || !(flags & BIT(2)))
+		return -EOPNOTSUPP;
+
+	status = acpi_evaluate_integer(NULL, "\\_SB.PC00.LPCB.EC.CPCM", NULL,
+				       &current_mode);
 	if (ACPI_FAILURE(status))
-		return -ENODEV;
-
-	argument.type = ACPI_TYPE_BUFFER;
-	argument.buffer.pointer = request;
-	argument.buffer.length = sizeof(request);
-	input.count = 1;
-	input.pointer = &argument;
-
-	status = acpi_evaluate_object(ec_handle, ACER_EC_ECMD, &input, &output);
-	if (ACPI_FAILURE(status)) {
-		pr_info_ratelimited("performance mode ECMD evaluation failed: ACPI status 0x%08x\n",
-				    (u32)status);
-		if (output.pointer)
-			ACPI_FREE(output.pointer);
 		return -EIO;
-	}
-
-	result = output.pointer;
-	if (!result) {
-		pr_info_ratelimited("performance mode ECMD returned no output buffer\n");
-		return -EIO;
-	}
-	/* A timed-out mailbox request returns a zero-filled buffer. */
-	if (result->type != ACPI_TYPE_BUFFER || !result->buffer.pointer ||
-	    result->buffer.length < 3 ||
-	    result->buffer.pointer[0] != ACER_EC_PERF_PROFILE_CMD) {
-		u8 reply[3] = { 0, 0, 0 };
-		size_t reply_length = 0;
-
-		if (result->type == ACPI_TYPE_BUFFER) {
-			reply_length = result->buffer.length;
-			if (result->buffer.pointer) {
-				if (reply_length > 0)
-					reply[0] = result->buffer.pointer[0];
-				if (reply_length > 1)
-					reply[1] = result->buffer.pointer[1];
-				if (reply_length > 2)
-					reply[2] = result->buffer.pointer[2];
-			}
-		}
-		pr_info_ratelimited("performance mode ECMD returned invalid reply: type=%u length=%zu data=%02x %02x %02x\n",
-				    (u32)result->type, reply_length, reply[0],
-				    reply[1], reply[2]);
-		ACPI_FREE(output.pointer);
-		return -EIO;
-	}
-	raw = result->buffer.pointer[2];
-	ACPI_FREE(output.pointer);
-
-	if (raw >= ARRAY_SIZE(acer_perf_profile_from_ec))
+	if (current_mode > ACER_PERF_PROFILE_MAX)
 		return -ERANGE;
-	*mode = acer_perf_profile_from_ec[raw];
+
+	*mode = (u8)current_mode;
 	return 0;
 }
 
@@ -430,11 +375,12 @@ static ssize_t performance_mode_show(struct device *dev,
 		return -EOPNOTSUPP;
 
 	if (acer_performance_mode_hw_read_supported()) {
-		ret = acer_performance_mode_read_hw(&mode);
-		if (!ret)
-			return sysfs_emit(buffer, "%u\n", mode);
-		pr_info_ratelimited("performance mode firmware read failed: %d\n",
-				    ret);
+		mutex_lock(&acer_perf_profile_control_lock);
+		ret = acer_alg_read_profile(&mode);
+		mutex_unlock(&acer_perf_profile_control_lock);
+		if (ret)
+			return ret;
+		return sysfs_emit(buffer, "%u\n", mode);
 	}
 
 	mutex_lock(&acer_perf_profile_lock);
@@ -445,19 +391,101 @@ static ssize_t performance_mode_show(struct device *dev,
 		return sysfs_emit(buffer, "unknown\n");
 	return sysfs_emit(buffer, "%u\n", mode);
 }
-static DEVICE_ATTR_RO(performance_mode);
 
-static int acer_performance_mode_add_read_attribute(struct device *dev)
+static int acer_performance_mode_set_locked(u32 mode)
+{
+	u32 result = 0;
+	u8 current_mode;
+	int ret;
+
+	if (mode > ACER_PERF_PROFILE_MAX)
+		return -EINVAL;
+	/* The IOCTL entry point must not bypass the model/BIOS allowlist used by
+	 * the sysfs attribute. Generic Acer profile changes use platform_profile.
+	 */
+	if (!acer_performance_mode_hw_read_supported())
+		return -EOPNOTSUPP;
+
+	ret = acer_alg_read_profile(&current_mode);
+	if (ret)
+		return ret;
+	if (current_mode == mode) {
+		acer_performance_mode_record(mode);
+		return 0;
+	}
+	/* Performance and Entertainment can raise system power demand. Fail
+	 * closed if the kernel cannot confirm external power. */
+	if (mode >= 2 && power_supply_is_system_supplied() <= 0)
+		return -EAGAIN;
+
+	ret = acer_evaluate_method(ACER_CMD_OPT,
+				   (ACER_CMD_OPT_SUB_SET_PERF_PROF << 24) |
+					   (mode & 0xff),
+				   &result);
+	if (ret)
+		return ret;
+
+	ret = acer_alg_read_profile(&current_mode);
+	if (ret)
+		return ret;
+	if (current_mode != mode)
+		return -EIO;
+
+	acer_performance_mode_record(mode & 0xff);
+	return 0;
+}
+
+int acer_performance_mode_set(u32 mode)
+{
+	int ret;
+
+	mutex_lock(&acer_perf_profile_control_lock);
+	ret = acer_performance_mode_set_locked(mode);
+	mutex_unlock(&acer_perf_profile_control_lock);
+	return ret;
+}
+EXPORT_SYMBOL_GPL(acer_performance_mode_set);
+
+static ssize_t performance_mode_store(struct device *dev,
+				      struct device_attribute *attr,
+				      const char *buffer, size_t count)
+{
+	unsigned int mode;
+	int ret;
+
+	if (!acer_performance_mode_hw_read_supported())
+		return -EOPNOTSUPP;
+	ret = kstrtouint(buffer, 10, &mode);
+	if (ret || mode > ACER_PERF_PROFILE_MAX)
+		return -EINVAL;
+
+	ret = acer_performance_mode_set(mode);
+	return ret ? ret : count;
+}
+
+static struct device_attribute dev_attr_performance_mode_readonly =
+	__ATTR(performance_mode, 0444, performance_mode_show, NULL);
+static struct device_attribute dev_attr_performance_mode_readwrite =
+	__ATTR(performance_mode, 0644, performance_mode_show,
+	       performance_mode_store);
+
+static int acer_performance_mode_add_attribute(struct device *dev)
 {
 	if (!acer_performance_mode_read_supported())
 		return 0;
-	return device_create_file(dev, &dev_attr_performance_mode);
+	if (acer_performance_mode_hw_read_supported())
+		return device_create_file(dev, &dev_attr_performance_mode_readwrite);
+	return device_create_file(dev, &dev_attr_performance_mode_readonly);
 }
 
-static void acer_performance_mode_remove_read_attribute(struct device *dev)
+static void acer_performance_mode_remove_attribute(struct device *dev)
 {
-	if (dev && acer_performance_mode_read_supported())
-		device_remove_file(dev, &dev_attr_performance_mode);
+	if (!dev || !acer_performance_mode_read_supported())
+		return;
+	if (acer_performance_mode_hw_read_supported())
+		device_remove_file(dev, &dev_attr_performance_mode_readwrite);
+	else
+		device_remove_file(dev, &dev_attr_performance_mode_readonly);
 }
 
 static int acer_acpi_evaluate(struct acpi_device *device, u8 cmd, u32 arg, union acpi_object **result)
@@ -544,7 +572,7 @@ static int acer_acpi_attach(struct acpi_device *device, struct device *owner)
 	ret = acer_flexicharge_add_attributes(owner);
 	if (ret)
 		return ret;
-	ret = acer_performance_mode_add_read_attribute(owner);
+	ret = acer_performance_mode_add_attribute(owner);
 	if (ret) {
 		acer_flexicharge_remove_attributes(owner);
 		return ret;
@@ -568,7 +596,7 @@ static void acer_acpi_detach(void)
 	pr_debug("acer_acpi driver remove\n");
 	if (active_driver_data) {
 		acer_flexicharge_remove_attributes(active_driver_data->dev);
-		acer_performance_mode_remove_read_attribute(active_driver_data->dev);
+		acer_performance_mode_remove_attribute(active_driver_data->dev);
 	}
 	acer_keyboard_remove_interface(&acer_acpi_interface);
 	active_driver_data = NULL;
@@ -639,7 +667,7 @@ static int acer_acpi_probe(struct platform_device *pdev)
 	ret = acer_flexicharge_add_attributes(&pdev->dev);
 	if (ret)
 		return ret;
-	ret = acer_performance_mode_add_read_attribute(&pdev->dev);
+	ret = acer_performance_mode_add_attribute(&pdev->dev);
 	if (ret) {
 		acer_flexicharge_remove_attributes(&pdev->dev);
 		return ret;

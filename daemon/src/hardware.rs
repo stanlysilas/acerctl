@@ -4,6 +4,7 @@ use std::os::raw::c_char;
 use std::path::PathBuf;
 
 use crate::ffi;
+use crate::models::platform_profile;
 
 const VENDOR_SIZE: usize = 128;
 const PRODUCT_SIZE: usize = 128;
@@ -16,8 +17,10 @@ const DMI_PRODUCT: &str = "/sys/class/dmi/id/product_name";
 const DMI_BOARD: &str = "/sys/class/dmi/id/board_name";
 const HWMON_ROOT: &str = "/sys/class/hwmon";
 const POWER_SUPPLY_ROOT: &str = "/sys/class/power_supply";
-const ACER_BATTERY_HEALTH_MODE: &str = "/sys/bus/wmi/drivers/acer-wmi-battery/health_mode";
-const LINUWU_DEVICE_ROOT: &str = "/sys/module/linuwu_sense/drivers/platform:acer-wmi/acer-wmi";
+const ACER_BATTERY_HEALTH_MODE: &str =
+    "/sys/bus/wmi/drivers/acer-wmi-battery/health_mode";
+const LINUWU_DEVICE_ROOT: &str =
+    "/sys/module/linuwu_sense/drivers/platform:acer-wmi/acer-wmi";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HardwarePlatform {
@@ -125,9 +128,7 @@ pub fn parse_charge_types(value: &str) -> Option<bool> {
         }
     }
 
-    (has_standard && has_long_life)
-        .then_some(selected)
-        .flatten()
+    (has_standard && has_long_life).then_some(selected).flatten()
 }
 
 fn detect_battery_health_control() -> Option<BatteryHealthControl> {
@@ -151,8 +152,9 @@ fn detect_battery_health_control() -> Option<BatteryHealthControl> {
         })
         .map(|path| path.join("charge_types"))
         .collect::<Vec<_>>();
-    (candidates.len() == 1)
-        .then(|| BatteryHealthControl::PowerSupplyChargeTypes(candidates.remove(0)))
+    (candidates.len() == 1).then(|| {
+        BatteryHealthControl::PowerSupplyChargeTypes(candidates.remove(0))
+    })
 }
 
 fn detect_acer_kernel_controls() -> Option<HardwareInfo> {
@@ -162,7 +164,9 @@ fn detect_acer_kernel_controls() -> Option<HardwareInfo> {
     }
 
     let product_name = fs::read_to_string(DMI_PRODUCT).ok()?.trim().to_owned();
-    let normalized = product_name.strip_prefix("Acer ").unwrap_or(&product_name);
+    let normalized = product_name
+        .strip_prefix("Acer ")
+        .unwrap_or(&product_name);
     let group = if normalized.starts_with("Nitro ") {
         Some("nitro_sense")
     } else if normalized.starts_with("Predator ") {
@@ -175,11 +179,17 @@ fn detect_acer_kernel_controls() -> Option<HardwareInfo> {
         .map(|group| PathBuf::from(LINUWU_DEVICE_ROOT).join(group))
         .filter(|path| {
             path.join("fan_speed").is_file()
-                || (path.join("per_zone_mode").is_file() && path.join("four_zone_mode").is_file())
+                || (path.join("per_zone_mode").is_file()
+                    && path.join("four_zone_mode").is_file())
         });
     let acer_hwmon_path = detect_acer_hwmon();
     let battery_health_control = detect_battery_health_control();
-    if interface_path.is_none() && acer_hwmon_path.is_none() && battery_health_control.is_none() {
+    let platform_profile_available = platform_profile::can_set_mode();
+    if interface_path.is_none()
+        && acer_hwmon_path.is_none()
+        && battery_health_control.is_none()
+        && !platform_profile_available
+    {
         return None;
     }
 
@@ -192,6 +202,9 @@ fn detect_acer_kernel_controls() -> Option<HardwareInfo> {
     }
     if battery_health_control.is_some() {
         interfaces.push("acer-wmi-battery");
+    }
+    if platform_profile_available {
+        interfaces.push("acer platform profile");
     }
 
     Some(HardwareInfo {
@@ -231,7 +244,9 @@ pub fn detect() -> Result<HardwareInfo, String> {
         interface_name: [0; INTERFACE_SIZE],
     };
 
-    let result = unsafe { ffi::acer_hardware_detect(context, &mut info) };
+    let result = unsafe {
+        ffi::acer_hardware_detect(context, &mut info)
+    };
 
     unsafe {
         ffi::acer_close(context);

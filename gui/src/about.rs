@@ -2,10 +2,13 @@ use serde::Deserialize;
 
 use crate::libacercontrol::{dbus::AcerControlDBus, driver, telemetry};
 
-const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/stanlysilas/acerctl/releases/latest";
-const RELEASE_BY_TAG_URL: &str = "https://api.github.com/repos/stanlysilas/acerctl/releases/tags";
+const LATEST_RELEASE_URL: &str =
+    "https://api.github.com/repos/stanlysilas/acerctl/releases/latest";
+const RELEASE_BY_TAG_URL: &str =
+    "https://api.github.com/repos/stanlysilas/acerctl/releases/tags";
 pub const REPOSITORY_URL: &str = "https://github.com/stanlysilas/acerctl";
-pub const RELEASES_PAGE_URL: &str = "https://github.com/stanlysilas/acerctl/releases";
+pub const RELEASES_PAGE_URL: &str =
+    "https://github.com/stanlysilas/acerctl/releases";
 const DIAGNOSTIC_REPORT_FORMAT: u8 = 1;
 
 #[derive(Clone)]
@@ -35,14 +38,7 @@ impl AboutInfo {
             .map(|version| format!("Loaded and responding (v{version})"))
             .unwrap_or_else(|_| "Not detected or not accessible".to_owned());
         let hardware = driver::hardware_supported()
-            .map(|supported| {
-                if supported {
-                    "Supported"
-                } else {
-                    "Not supported"
-                }
-                .to_owned()
-            })
+            .map(|supported| if supported { "Supported" } else { "Not supported" }.to_owned())
             .unwrap_or_else(|_| "Could not query driver".to_owned());
         let interface = driver::interface().unwrap_or_else(|_| "Unavailable".to_owned());
         let module_rows = ["acer_keyboard", "acer_wmi", "acer_acpi", "acer_io"]
@@ -68,10 +64,7 @@ impl AboutInfo {
                 .or_else(|| from_library().ok())
         };
         let mut rows = vec![
-            (
-                "AcerCtl".to_owned(),
-                format!("v{}", env!("CARGO_PKG_VERSION")),
-            ),
+            ("AcerCtl".to_owned(), format!("v{}", env!("CARGO_PKG_VERSION"))),
             (
                 "Control daemon".to_owned(),
                 daemon
@@ -109,28 +102,40 @@ impl AboutInfo {
             (
                 "Processor fan".to_owned(),
                 metric(
-                    read(AcerControlDBus::cpu_fan_rpm, telemetry::cpu_fan_rpm),
+                    read(
+                        AcerControlDBus::cpu_fan_rpm,
+                        telemetry::cpu_fan_rpm,
+                    ),
                     " rpm",
                 ),
             ),
             (
                 "Graphics processor fan".to_owned(),
                 metric(
-                    read(AcerControlDBus::gpu_fan_rpm, telemetry::gpu_fan_rpm),
+                    read(
+                        AcerControlDBus::gpu_fan_rpm,
+                        telemetry::gpu_fan_rpm,
+                    ),
                     " rpm",
                 ),
             ),
             (
                 "Processor temperature".to_owned(),
                 metric(
-                    read(AcerControlDBus::cpu_temperature, telemetry::cpu_temperature),
+                    read(
+                        AcerControlDBus::cpu_temperature,
+                        telemetry::cpu_temperature,
+                    ),
                     " °C",
                 ),
             ),
             (
                 "Graphics processor temperature".to_owned(),
                 metric(
-                    read(AcerControlDBus::gpu_temperature, telemetry::gpu_temperature),
+                    read(
+                        AcerControlDBus::gpu_temperature,
+                        telemetry::gpu_temperature,
+                    ),
                     " °C",
                 ),
             ),
@@ -177,9 +182,7 @@ fn laptop_model() -> String {
     let product = read_trimmed("/sys/class/dmi/id/product_name");
     let board = read_trimmed("/sys/class/dmi/id/board_name");
 
-    if vendor
-        .as_deref()
-        .is_some_and(|value| value.eq_ignore_ascii_case("Acer"))
+    if vendor.as_deref().is_some_and(|value| value.eq_ignore_ascii_case("Acer"))
         && product
             .as_deref()
             .is_some_and(|value| value.eq_ignore_ascii_case("A715-79G"))
@@ -253,7 +256,9 @@ pub fn check_latest_release() -> Result<LatestRelease, String> {
 }
 
 pub fn check_release_for_version(installed_version: &str) -> Result<LatestRelease, String> {
-    let version = installed_version.trim().trim_start_matches(['v', 'V']);
+    let version = installed_version
+        .trim()
+        .trim_start_matches(['v', 'V']);
     if version.is_empty() {
         return Err("The installed AcerCtl version is unavailable.".to_owned());
     }
@@ -275,7 +280,10 @@ pub fn check_release_for_version(installed_version: &str) -> Result<LatestReleas
         if release.tag_name.trim().is_empty() || release.html_url.trim().is_empty() {
             return Err("GitHub returned an incomplete release record".to_owned());
         }
-        let release_version = release.tag_name.trim().trim_start_matches(['v', 'V']);
+        let release_version = release
+            .tag_name
+            .trim()
+            .trim_start_matches(['v', 'V']);
         if release_version == version {
             return Ok(release);
         }

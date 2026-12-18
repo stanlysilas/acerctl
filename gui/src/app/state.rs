@@ -70,6 +70,7 @@ pub(super) struct DashboardSample {
     pub(super) cpu_fan: Option<i32>,
     pub(super) gpu_fan: Option<i32>,
 }
+
 impl Default for DashboardSample {
     fn default() -> Self {
         Self {

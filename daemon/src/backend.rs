@@ -35,7 +35,7 @@ impl FanModeStatus {
     }
 }
 
-/// A read-only performance mode reported by a model backend.
+/// A performance mode reported by a model backend.
 ///
 /// Mode IDs and labels are device-specific; generic UI code must not infer
 /// either from a shared numeric range.
@@ -103,8 +103,20 @@ pub trait HardwareBackend: Send + Sync {
     /// label. Backends may keep their existing ID-only implementation; labels
     /// belong to the device backend that knows the model's mapping.
     fn get_performance_mode_status(&self) -> Result<Option<PerformanceModeStatus>, String> {
-        self.get_performance_mode()
-            .map(|mode| mode.map(|id| PerformanceModeStatus { id, name: None }))
+        self.get_performance_mode().map(|mode| {
+            mode.map(|id| PerformanceModeStatus { id, name: None })
+        })
+    }
+
+    /// Return the selectable profiles reported by this model backend.
+    fn get_performance_mode_options(&self) -> Result<Vec<PerformanceModeStatus>, String> {
+        Ok(Vec::new())
+    }
+
+    /// Apply a mode only through a model backend that exposes a verified
+    /// firmware setter. A mode change is never inferred from selection alone.
+    fn set_performance_mode(&self, _mode: u8) -> Result<(), String> {
+        Err("Performance mode control is unavailable on this device".into())
     }
 
     fn set_fan_max(&self) -> Result<(), String>;

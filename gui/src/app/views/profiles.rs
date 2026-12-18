@@ -20,8 +20,7 @@ impl ControlCenter {
             .as_deref()
             .and_then(|name| self.presets.iter().find(|preset| preset.name == name));
 
-        let charging_save_option: Element<'_, Message> = if self.hardware_capabilities.flexicharger
-        {
+        let charging_save_option: Element<'_, Message> = if self.hardware_capabilities.flexicharger {
             checkbox(self.preset_save_selection.charging)
                 .label("Charging limits")
                 .size(14)
@@ -49,8 +48,7 @@ impl ControlCenter {
         } else {
             iced::widget::Space::new().width(0).into()
         };
-        let keyboard_save_option: Element<'_, Message> = if self.hardware_capabilities.rgb_keyboard
-        {
+        let keyboard_save_option: Element<'_, Message> = if self.hardware_capabilities.rgb_keyboard {
             checkbox(self.preset_save_selection.keyboard)
                 .label("Keyboard lighting")
                 .size(14)
@@ -174,9 +172,7 @@ impl ControlCenter {
                 "Cooling: fan mode · Experimental"
             } else {
                 match fan.mode {
-                    app_profiles::FanMode::Custom => {
-                        "Cooling: custom processor and graphics processor fan curve"
-                    }
+                    app_profiles::FanMode::Custom => "Cooling: custom processor and graphics processor fan curve",
                     app_profiles::FanMode::Auto | app_profiles::FanMode::Max => "Cooling: fan mode",
                 }
             };
@@ -291,27 +287,11 @@ impl ControlCenter {
         let coverage = panel(
             column![
                 components::section_title("What a preset can include"),
-                status_row(
-                    "Cooling",
-                    "AcerCtl, firmware Automatic, Max, Custom, and both fan curves"
-                ),
-                status_row(
-                    "Keyboard",
-                    "Lighting brightness, color, effect, and effect tuning"
-                ),
-                status_row(
-                    "System",
-                    "Camera, touchpad, wireless, and login persistence"
-                ),
+                status_row("Cooling", "AcerCtl, firmware Automatic, Max, Custom, and both fan curves"),
+                status_row("Keyboard", "Lighting brightness, color, effect, and effect tuning"),
+                status_row("System", "Camera, touchpad, wireless, and login persistence"),
                 status_row("Battery", "FlexiCharger enabled state and charge limits"),
-                status_row(
-                    "App settings",
-                    "Appearance, color theme, inactivity, and tray behavior"
-                ),
-                // Temporarily hidden with the related page; keep the copy for later restoration:
-                // components::section_hint(
-                //     "Hardware settings that cannot be read are left out when saving. Performance Mode is read-only in AcerCtl, so presets leave it unchanged."
-                // ),
+                status_row("App settings", "Appearance, color theme, inactivity, and tray behavior"),
             ]
             .spacing(10),
         );

@@ -14,26 +14,41 @@ mod models;
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Result, bail};
+use anyhow::{bail, Result};
 use backend::HardwareBackend;
 use dbus::AcerControlDBus;
 use hardware::HardwarePlatform;
-use models::acer_wmi::AcerWmiBackend;
 use models::alg_family::AlgFamilyBackend;
+use models::acer_wmi::AcerWmiBackend;
 use service::AcerService;
 use zbus::connection::Builder;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let hardware = hardware::detect().map_err(|error| anyhow::anyhow!(error))?;
+    let hardware = hardware::detect()
+        .map_err(|error| anyhow::anyhow!(error))?;
 
-    println!("Detected: {} {}", hardware.vendor, hardware.product_name);
+    println!(
+        "Detected: {} {}",
+        hardware.vendor,
+        hardware.product_name
+    );
 
-    println!("Board: {} {}", hardware.board_vendor, hardware.board_name);
+    println!(
+        "Board: {} {}",
+        hardware.board_vendor,
+        hardware.board_name
+    );
 
-    println!("Interface: {}", hardware.interface_name);
+    println!(
+        "Interface: {}",
+        hardware.interface_name
+    );
 
-    println!("Platform: {:?}", hardware.platform);
+    println!(
+        "Platform: {:?}",
+        hardware.platform
+    );
 
     if !hardware.supported {
         bail!(
@@ -75,7 +90,10 @@ async fn main() -> Result<()> {
         }
     };
 
-    let service = Arc::new(AcerService::new(hardware_backend, animation_backend));
+    let service = Arc::new(AcerService::new(
+        hardware_backend,
+        animation_backend,
+    ));
 
     let _connection = Builder::system()?
         .name("io.github.stanlysilas.AcerControl")?

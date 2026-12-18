@@ -11,14 +11,13 @@ pub(crate) enum Page {
     KeyRemapping,
     System,
     Battery,
-    // Temporarily hidden; keep the page definition for later restoration.
-    // Performance,
+    Performance,
     Settings,
     Maintainers,
 }
 
 impl Page {
-    pub(crate) const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 9] = [
         Self::Dashboard,
         Self::Profiles,
         Self::Cooling,
@@ -27,7 +26,7 @@ impl Page {
         // Self::KeyRemapping,
         Self::System,
         Self::Battery,
-        // Self::Performance,
+        Self::Performance,
         Self::Settings,
         Self::Maintainers,
     ];
@@ -41,6 +40,7 @@ impl Page {
             Self::KeyRemapping => "key-remapping",
             Self::System => "system-controls",
             Self::Battery => "battery",
+            Self::Performance => "performance",
             Self::Settings => "settings",
             Self::Maintainers => "maintainers",
         }
@@ -55,6 +55,7 @@ impl Page {
             "key-remapping" => Self::KeyRemapping,
             "system-controls" => Self::System,
             "battery" => Self::Battery,
+            "performance" => Self::Performance,
             "settings" => Self::Settings,
             "maintainers" => Self::Maintainers,
             _ => return None,
@@ -72,6 +73,7 @@ impl Page {
             Self::Battery => 7,
             Self::Settings => 8,
             Self::Maintainers => 9,
+            Self::Performance => 10,
         }
     }
 
@@ -86,6 +88,7 @@ impl Page {
             7 => Self::Battery,
             8 => Self::Settings,
             9 => Self::Maintainers,
+            10 => Self::Performance,
             _ => return None,
         })
     }
@@ -99,7 +102,7 @@ impl Page {
             Self::KeyRemapping => "Key remapping",
             Self::System => "System controls",
             Self::Battery => "Battery",
-            // Self::Performance => "Performance",
+            Self::Performance => "Performance",
             Self::Settings => "Settings",
             Self::Maintainers => "Maintainers",
         }
@@ -113,7 +116,7 @@ impl Page {
             Self::KeyRemapping => "keyboard",
             Self::System => "sliders",
             Self::Battery => "battery-half",
-            // Self::Performance => "chart-line",
+            Self::Performance => "chart-line",
             Self::Settings => "gear",
             Self::Maintainers => "users",
         }
@@ -126,8 +129,8 @@ impl Page {
             Self::Keyboard => "Backlight color, effects, and inactivity behavior",
             Self::KeyRemapping => "Generic software mappings for the built-in keyboard",
             Self::System => "Camera, touchpad, and wireless controls",
+            Self::Performance => "Firmware performance modes",
             Self::Settings => "Application preferences and system information",
-            // Self::Performance => "Current device performance mode",
             Self::Battery => "Battery care and charging options",
             Self::Maintainers => "People maintaining AcerCtl",
         }
@@ -218,8 +221,9 @@ pub(crate) enum Message {
     BatteryStopChanged(u8),
     ApplyBatteryLimits,
     SetBatteryHealthMode(bool),
-    // Temporarily hidden with the page; keep this message for later restoration.
-    // RefreshPerformance,
+    SelectPerformanceMode(u8),
+    ApplyPerformanceMode,
+    RefreshPerformance,
     RefreshSystemControls,
     ToggleSystemControl(String),
     PersistSystemControlsChanged(bool),

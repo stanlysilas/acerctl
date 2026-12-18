@@ -3,6 +3,7 @@ use crate::backend::{HardwareBackend, HardwareCapabilities, PerformanceModeStatu
 use crate::ffi;
 use crate::models::flexicharger;
 use crate::models::performance;
+use crate::models::platform_profile;
 use crate::state::{DEFAULT_FAN_CURVE, StateStore, UserState};
 use crate::sysfs::SysfsBackend;
 
@@ -264,7 +265,8 @@ impl HardwareBackend for AlgFamilyBackend {
             flexicharger: self.policy.flexicharger,
             battery_health_mode: false,
             system_switches: self.policy.system_switches,
-            performance_modes: self.policy.performance_modes,
+            performance_modes: (self.policy.performance_modes && performance::can_set_mode())
+                || platform_profile::can_set_mode(),
         }
     }
 
@@ -395,25 +397,75 @@ impl HardwareBackend for AlgFamilyBackend {
     }
 
     fn get_performance_mode(&self) -> Result<Option<u8>, String> {
-        if !self.policy.performance_modes {
-            return Err("Performance status is disabled for this hardware model".into());
-        }
-        performance::read_status()
+        self.get_performance_mode_status()
+            .map(|mode| mode.map(|status| status.id))
     }
 
     fn get_performance_mode_status(&self) -> Result<Option<PerformanceModeStatus>, String> {
-        self.get_performance_mode().map(|mode| {
-            mode.map(|id| PerformanceModeStatus {
-                id,
-                name: match id {
-                    0 => Some("Quiet".to_string()),
-                    1 => Some("Power saving".to_string()),
-                    2 => Some("Performance".to_string()),
-                    3 => Some("Entertainment".to_string()),
-                    _ => None,
+        if self.policy.performance_modes && performance::can_set_mode() {
+            return performance::read_status().map(|mode| {
+                mode.map(|id| PerformanceModeStatus {
+                    id,
+                    name: match id {
+                        0 => Some("Quiet".to_string()),
+                        1 => Some("Power saving".to_string()),
+                        2 => Some("Performance".to_string()),
+                        3 => Some("Entertainment".to_string()),
+                        _ => None,
+                    },
+                })
+            });
+        }
+        if platform_profile::can_set_mode() {
+            return platform_profile::read_status();
+        }
+        if self.policy.performance_modes {
+            return performance::read_status()
+                .map(|mode| mode.map(|id| PerformanceModeStatus { id, name: None }));
+        }
+        Err("Performance status is disabled for this hardware model".into())
+    }
+
+    fn get_performance_mode_options(&self) -> Result<Vec<PerformanceModeStatus>, String> {
+        if self.policy.performance_modes && performance::can_set_mode() {
+            return Ok(vec![
+                PerformanceModeStatus {
+                    id: 0,
+                    name: Some("Quiet".into()),
                 },
-            })
-        })
+                PerformanceModeStatus {
+                    id: 1,
+                    name: Some("Power saving".into()),
+                },
+                PerformanceModeStatus {
+                    id: 2,
+                    name: Some("Performance".into()),
+                },
+                PerformanceModeStatus {
+                    id: 3,
+                    name: Some("Entertainment".into()),
+                },
+            ]);
+        }
+        platform_profile::options()
+    }
+
+    fn set_performance_mode(&self, mode: u8) -> Result<(), String> {
+        if self.policy.performance_modes && performance::can_set_mode() {
+            if mode > 3 {
+                return Err("Unsupported performance profile ID".into());
+            }
+            if mode >= 2 && performance::read_status()? != Some(mode) {
+                performance::check_thermal_headroom(self.get_cpu_temperature())?;
+            }
+            return performance::set_mode(mode);
+        }
+        if platform_profile::requires_external_power(mode)
+            && !platform_profile::read_status()?.is_some_and(|current| current.id == mode)
+        {
+            performance::check_thermal_headroom(self.get_cpu_temperature())?;
+        }
+        platform_profile::set_mode(mode)
     }
 
     fn set_fan_max(&self) -> Result<(), String> {

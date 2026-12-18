@@ -126,7 +126,8 @@ impl ControlCenter {
         );
         let mut effect_buttons = row![components::choice_button(
             "Off",
-            self.effect_mode == crate::keyboard_effect::Mode::Off && self.animation_mode == Off,
+            self.effect_mode == crate::keyboard_effect::Mode::Off
+                && self.animation_mode == Off,
             Message::SetAnimation(Off)
         )]
         .spacing(10);

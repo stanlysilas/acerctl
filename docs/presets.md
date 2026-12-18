@@ -17,7 +17,7 @@ settings**. The available groups are:
 
 Choose a saved preset to apply or delete it. Unselected groups are left as they
 are. Hardware settings that cannot be read are omitted when the preset is saved.
-Performance status is read-only and is not changed by presets.
+Performance modes are not included in presets and are never changed by them.
 
 ## Ready-to-use presets
 

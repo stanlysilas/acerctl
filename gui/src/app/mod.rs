@@ -1,9 +1,9 @@
 mod actions;
 mod charts;
+mod segmented;
 mod color;
 mod keyboard;
 mod message;
-mod segmented;
 mod state;
 pub(crate) mod theme;
 mod views;
@@ -16,8 +16,8 @@ use std::time::{Duration, Instant};
 use iced::{Color, Subscription};
 
 use crate::{
-    about, app_profiles, components, instance, keyboard_effect, keyboard_idle, keyboard_remap,
-    libacercontrol, notifications, system_controls, telemetry,
+    about, app_profiles, components, instance, keyboard_effect, keyboard_idle, libacercontrol,
+    keyboard_remap, notifications, system_controls, telemetry,
 };
 
 use color::format_hex_color;
@@ -44,8 +44,10 @@ pub(crate) struct ControlCenter {
     battery_start: u8,
     battery_stop: u8,
     battery_apply_status: String,
-    // Temporarily hidden with the Performance Modes page; keep for later restoration.
-    // performance_status: Option<Result<Option<(u8, String)>, String>>,
+    performance_status: Option<Result<Option<(u8, String)>, String>>,
+    performance_options: Vec<(u8, String)>,
+    performance_selected: Option<u8>,
+    performance_apply_status: String,
     system_control_status: system_controls::SystemControlState,
     persist_system_controls: bool,
     last_system_control_sync: Instant,
@@ -129,21 +131,50 @@ impl ControlCenter {
         let theme_preference = theme::load_preference();
         let color_theme = theme::load_color_theme();
         let app_icon = crate::app_icon::load();
-        let system_theme_dark =
-            theme_preference == ThemePreference::System && theme::system_is_dark();
+        let system_theme_dark = theme_preference == ThemePreference::System
+            && theme::system_is_dark();
         let bus = libacercontrol::dbus::AcerControlDBus::new().ok();
-        let hardware_capabilities = bus
+        let mut hardware_capabilities = bus
             .as_ref()
             .and_then(|bus| bus.hardware_capabilities().ok())
             .unwrap_or_default();
+        let mut performance_options = Vec::new();
+        let mut performance_status = None;
+        if hardware_capabilities.performance_modes {
+            if let Some(bus) = bus.as_ref() {
+                performance_options = bus.performance_mode_options().unwrap_or_default();
+                performance_status = Some(bus.performance_mode_details());
+            }
+            let current = performance_status
+                .as_ref()
+                .and_then(|status| status.as_ref().ok())
+                .and_then(|mode| mode.as_ref().map(|(id, _)| *id));
+            if performance_options.is_empty()
+                || !current.is_some_and(|id| performance_options.iter().any(|(option, _)| *option == id))
+            {
+                hardware_capabilities.performance_modes = false;
+                performance_options.clear();
+                performance_status = None;
+            }
+        }
+        let performance_selected = performance_status
+            .as_ref()
+            .and_then(|status| status.as_ref().ok())
+            .and_then(|mode| mode.as_ref().map(|(id, _)| *id));
+        let initial_page = if initial_page == Page::Performance
+            && !hardware_capabilities.performance_modes
+        {
+            Page::Dashboard
+        } else {
+            initial_page
+        };
         let effect_settings = keyboard_effect::load_settings();
         let brightness = hardware_capabilities
             .rgb_keyboard
-            .then(|| {
-                bus.as_ref()
-                    .and_then(|bus| bus.keyboard_brightness().ok())
-                    .unwrap_or(128)
-            })
+            .then(|| bus
+            .as_ref()
+            .and_then(|bus| bus.keyboard_brightness().ok())
+            .unwrap_or(128))
             .unwrap_or(128);
         let color = if effect_settings.mode.is_active() {
             Color::from_rgb8(
@@ -162,14 +193,10 @@ impl ControlCenter {
                 .as_ref()
                 .and_then(|bus| bus.fan_curve_selected().ok())
                 .unwrap_or(false);
-        let fan_curve = hardware_capabilities
-            .software_fan_curves
-            .then(|| {
-                bus.as_ref()
-                    .and_then(|bus| bus.fan_curve_points().ok())
-                    .unwrap_or(DEFAULT_FAN_CURVE)
-            })
-            .unwrap_or(DEFAULT_FAN_CURVE);
+        let fan_curve = hardware_capabilities.software_fan_curves.then(|| bus
+            .as_ref()
+            .and_then(|bus| bus.fan_curve_points().ok())
+            .unwrap_or(DEFAULT_FAN_CURVE)).unwrap_or(DEFAULT_FAN_CURVE);
         let legacy_fan_mode = hardware_capabilities
             .fan_modes
             .then(|| bus.as_ref().and_then(|bus| bus.fan_max_selected().ok()))
@@ -217,42 +244,49 @@ impl ControlCenter {
             fan_mode_confirmed = true;
             fan_mode_read_only = false;
         }
-        let (animation_mode, animation_mode_confirmed) = if !hardware_capabilities.rgb_keyboard {
-            (components::AnimationMode::Off, false)
-        } else {
-            match effect_settings.mode {
-                keyboard_effect::Mode::Breathing => (components::AnimationMode::Breathing, true),
-                keyboard_effect::Mode::Rainbow => (components::AnimationMode::Rainbow, true),
-                keyboard_effect::Mode::DisplaySync => (components::AnimationMode::Off, true),
-                keyboard_effect::Mode::Off => bus
-                    .as_ref()
-                    .and_then(|bus| bus.breathing_selected().ok())
-                    .map(|breathing| {
-                        (
-                            if breathing {
-                                components::AnimationMode::Breathing
-                            } else {
-                                components::AnimationMode::Off
-                            },
-                            true,
-                        )
-                    })
-                    .unwrap_or((components::AnimationMode::Off, false)),
-            }
-        };
+        let (animation_mode, animation_mode_confirmed) =
+            if !hardware_capabilities.rgb_keyboard {
+                (components::AnimationMode::Off, false)
+            } else {
+                match effect_settings.mode {
+                    keyboard_effect::Mode::Breathing => {
+                        (components::AnimationMode::Breathing, true)
+                    }
+                    keyboard_effect::Mode::Rainbow => (components::AnimationMode::Rainbow, true),
+                    keyboard_effect::Mode::DisplaySync => (components::AnimationMode::Off, true),
+                    keyboard_effect::Mode::Off => bus
+                        .as_ref()
+                        .and_then(|bus| bus.breathing_selected().ok())
+                        .map(|breathing| {
+                            (
+                                if breathing {
+                                    components::AnimationMode::Breathing
+                                } else {
+                                    components::AnimationMode::Off
+                                },
+                                true,
+                            )
+                        })
+                        .unwrap_or((components::AnimationMode::Off, false)),
+                }
+            };
         let idle_timeout_seconds = keyboard_idle::load_timeout();
         let keep_off_after_timeout = keyboard_idle::load_keep_off_after_timeout();
-        let (presets, preset_load_error) = match app_profiles::load_presets() {
-            Ok(profiles) => (profiles, None),
-            Err(error) => {
-                log::warn!("Could not load saved app presets: {error}");
-                (Vec::new(), Some(error))
-            }
-        };
-        let selected_preset = presets.first().map(|preset| preset.name.clone());
+        let (presets, preset_load_error) =
+            match app_profiles::load_presets() {
+                Ok(profiles) => (profiles, None),
+                Err(error) => {
+                    log::warn!("Could not load saved app presets: {error}");
+                    (Vec::new(), Some(error))
+                }
+            };
+        let selected_preset = presets
+            .first()
+            .map(|preset| preset.name.clone());
         let selected_builtin_preset = app_profiles::BuiltInPreset::DEFAULT;
-        let mut builtin_apply_selection =
-            app_profiles::PresetApplySelection::available_for(&selected_builtin_preset.preset());
+        let mut builtin_apply_selection = app_profiles::PresetApplySelection::available_for(
+            &selected_builtin_preset.preset(),
+        );
         let selected_builtin = selected_builtin_preset.preset();
         if !hardware_capabilities.fan_modes
             || selected_builtin.fan.as_ref().is_some_and(|fan| {
@@ -307,7 +341,7 @@ impl ControlCenter {
         };
         let rgb_keyboard_supported = hardware_capabilities.rgb_keyboard;
         Self {
-            page: initial_page, settings_tab: SettingsTab::General, theme_preference, color_theme, app_icon, hardware_capabilities, system_theme_dark, last_system_theme_check: Instant::now(), battery_status: None, battery_health_mode_status: None, battery_health_mode_apply_status: String::new(), battery_details: Vec::new(), battery_custom: false, battery_start: 0, battery_stop: 0, battery_apply_status: String::new(), /* performance_status: None, */ brightness, hex_color: format_hex_color(color), color,
+            page: initial_page, settings_tab: SettingsTab::General, theme_preference, color_theme, app_icon, hardware_capabilities, system_theme_dark, last_system_theme_check: Instant::now(), battery_status: None, battery_health_mode_status: None, battery_health_mode_apply_status: String::new(), battery_details: Vec::new(), battery_custom: false, battery_start: 0, battery_stop: 0, battery_apply_status: String::new(), performance_status, performance_options, performance_selected, performance_apply_status: String::new(), brightness, hex_color: format_hex_color(color), color,
             preset_name: String::new(),
             presets,
             selected_preset,

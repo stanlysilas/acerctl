@@ -9,7 +9,8 @@ capability.
 ## Sidebar pages
 
 - [Dashboard](dashboard.md): live processor and graphics readings, history,
-  last preset, and keyboard lighting overview.
+  last preset, keyboard lighting, and supported performance mode in compact
+  two-column card rows with full-width scrolling sections.
 - [Presets](presets.md): save, select, apply, and delete named settings groups;
   includes starter presets.
 - [Cooling](cooling.md): firmware modes, the AcerCtl fan curve, custom curves,
@@ -20,6 +21,8 @@ capability.
   restore-at-login behavior.
 - [Battery](battery.md): battery readings, firmware charging modes, and
   FlexiCharger limits.
+- [Performance modes](performance.md): capability-gated profile selection,
+  model-specific safeguards, and validation limits.
 - [Hardware interfaces](hardware-interfaces.md): Linux Acer driver roles,
   supported sysfs interfaces, and model-specific limitations.
 - [Architecture](architecture.md): application processes, hardware request
@@ -34,8 +37,6 @@ capability.
 - [Key remapping](key-remapping.md): generic Linux software key remapping. The
   page is intentionally hidden from the normal sidebar because desktop
   environments and distributions already provide key bindings.
-- [Performance status](performance.md): read-only firmware profile status. The
-  page is currently hidden while its hardware readback is investigated.
 
 ## Support and safety
 

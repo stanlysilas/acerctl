@@ -103,6 +103,14 @@ impl AcerService {
         self.backend.get_performance_mode_status()
     }
 
+    pub fn get_performance_mode_options(&self) -> Result<Vec<PerformanceModeStatus>, String> {
+        self.backend.get_performance_mode_options()
+    }
+
+    pub fn set_performance_mode(&self, mode: u8) -> Result<(), String> {
+        self.backend.set_performance_mode(mode)
+    }
+
     pub fn get_cpu_temperature(&self) -> Result<i32, String> {
         self.backend.get_cpu_temperature()
     }

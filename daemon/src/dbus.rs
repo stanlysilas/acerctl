@@ -26,9 +26,7 @@ impl AcerControlDBus {
         env!("CARGO_PKG_VERSION").into()
     }
 
-    async fn get_hardware_capabilities(
-        &self,
-    ) -> (bool, bool, bool, bool, bool, bool, bool, bool, bool, bool) {
+    async fn get_hardware_capabilities(&self) -> (bool, bool, bool, bool, bool, bool, bool, bool, bool, bool) {
         let capabilities = self.service.get_hardware_capabilities();
         (
             capabilities.rgb_keyboard,
@@ -51,7 +49,9 @@ impl AcerControlDBus {
     }
 
     async fn get_battery_health_mode_available(&self) -> bool {
-        self.service.get_hardware_capabilities().battery_health_mode
+        self.service
+            .get_hardware_capabilities()
+            .battery_health_mode
     }
 
     async fn get_battery_health_mode(&self) -> zbus::fdo::Result<bool> {
@@ -140,7 +140,9 @@ impl AcerControlDBus {
         Ok(())
     }
 
-    async fn get_keyboard_brightness(&self) -> zbus::fdo::Result<u8> {
+    async fn get_keyboard_brightness(
+        &self,
+    ) -> zbus::fdo::Result<u8> {
         self.service
             .get_keyboard_brightness()
             .map_err(zbus::fdo::Error::Failed)
@@ -152,7 +154,9 @@ impl AcerControlDBus {
             .map_err(zbus::fdo::Error::Failed)
     }
 
-    async fn get_flexicharger_status(&self) -> zbus::fdo::Result<(bool, u8, u8, Vec<u8>, Vec<u8>)> {
+    async fn get_flexicharger_status(
+        &self,
+    ) -> zbus::fdo::Result<(bool, u8, u8, Vec<u8>, Vec<u8>)> {
         self.service
             .get_flexicharger_status()
             .map_err(zbus::fdo::Error::Failed)
@@ -187,6 +191,24 @@ impl AcerControlDBus {
             .map_err(zbus::fdo::Error::Failed)
     }
 
+    async fn get_performance_mode_options(&self) -> zbus::fdo::Result<Vec<(u8, String)>> {
+        self.service
+            .get_performance_mode_options()
+            .map(|options| {
+                options
+                    .into_iter()
+                    .map(|option| (option.id, option.name.unwrap_or_default()))
+                    .collect()
+            })
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
+    async fn set_performance_mode(&self, mode: u8) -> zbus::fdo::Result<()> {
+        self.service
+            .set_performance_mode(mode)
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
     async fn get_cpu_temperature(&self) -> zbus::fdo::Result<i32> {
         self.service
             .get_cpu_temperature()
@@ -211,31 +233,49 @@ impl AcerControlDBus {
             .map_err(zbus::fdo::Error::Failed)
     }
 
-    async fn set_keyboard_brightness(&self, value: u8) -> zbus::fdo::Result<()> {
+    async fn set_keyboard_brightness(
+        &self,
+        value: u8,
+    ) -> zbus::fdo::Result<()> {
         self.service
             .set_keyboard_brightness(value)
             .map_err(zbus::fdo::Error::Failed)
     }
 
-    async fn set_keyboard_brightness_transient(&self, value: u8) -> zbus::fdo::Result<()> {
+    async fn set_keyboard_brightness_transient(
+        &self,
+        value: u8,
+    ) -> zbus::fdo::Result<()> {
         self.service
             .set_keyboard_brightness_transient(value)
             .map_err(zbus::fdo::Error::Failed)
     }
 
-    async fn get_keyboard_color(&self) -> zbus::fdo::Result<(u8, u8, u8)> {
+    async fn get_keyboard_color(
+        &self,
+    ) -> zbus::fdo::Result<(u8, u8, u8)> {
         self.service
             .get_keyboard_color()
             .map_err(zbus::fdo::Error::Failed)
     }
 
-    async fn set_keyboard_color(&self, r: u8, g: u8, b: u8) -> zbus::fdo::Result<()> {
+    async fn set_keyboard_color(
+        &self,
+        r: u8,
+        g: u8,
+        b: u8,
+    ) -> zbus::fdo::Result<()> {
         self.service
             .set_keyboard_color(r, g, b)
             .map_err(zbus::fdo::Error::Failed)
     }
 
-    async fn set_keyboard_color_transient(&self, r: u8, g: u8, b: u8) -> zbus::fdo::Result<()> {
+    async fn set_keyboard_color_transient(
+        &self,
+        r: u8,
+        g: u8,
+        b: u8,
+    ) -> zbus::fdo::Result<()> {
         self.service
             .set_keyboard_color_transient(r, g, b)
             .map_err(zbus::fdo::Error::Failed)
@@ -254,7 +294,9 @@ impl AcerControlDBus {
     }
 
     async fn set_fan_max(&self) -> zbus::fdo::Result<()> {
-        self.service.set_fan_max().map_err(zbus::fdo::Error::Failed)
+        self.service
+            .set_fan_max()
+            .map_err(zbus::fdo::Error::Failed)
     }
 
     async fn set_fan_auto(&self) -> zbus::fdo::Result<()> {
@@ -264,12 +306,8 @@ impl AcerControlDBus {
     }
 
     async fn set_fan_curve(&self, points: Vec<u8>) -> zbus::fdo::Result<()> {
-        let points: [u8; 8] = points
-            .try_into()
-            .map_err(|_| zbus::fdo::Error::InvalidArgs("Expected eight fan curve values".into()))?;
-        self.service
-            .set_fan_curve(points)
-            .map_err(zbus::fdo::Error::Failed)
+        let points: [u8; 8] = points.try_into().map_err(|_| zbus::fdo::Error::InvalidArgs("Expected eight fan curve values".into()))?;
+        self.service.set_fan_curve(points).map_err(zbus::fdo::Error::Failed)
     }
 
     async fn get_fan_max_selected(&self) -> bool {
@@ -319,17 +357,14 @@ async fn authorize_key_remap(
     }
 
     let passwd = std::fs::read_to_string("/etc/passwd").map_err(|_| denied())?;
-    let account = passwd
-        .lines()
-        .find_map(|line| {
-            let mut fields = line.split(':');
-            let username = fields.next()?;
-            let _password = fields.next()?;
-            let _uid = fields.next()?.parse::<u32>().ok()?;
-            let gid = fields.next()?.parse::<u32>().ok()?;
-            (_uid == uid).then(|| (username.to_owned(), gid))
-        })
-        .ok_or_else(denied)?;
+    let account = passwd.lines().find_map(|line| {
+        let mut fields = line.split(':');
+        let username = fields.next()?;
+        let _password = fields.next()?;
+        let _uid = fields.next()?.parse::<u32>().ok()?;
+        let gid = fields.next()?.parse::<u32>().ok()?;
+        (_uid == uid).then(|| (username.to_owned(), gid))
+    }).ok_or_else(denied)?;
     let groups = std::fs::read_to_string("/etc/group").map_err(|_| denied())?;
     let in_group = groups.lines().any(|line| {
         let mut fields = line.split(':');
@@ -338,7 +373,12 @@ async fn authorize_key_remap(
         let gid = fields.next().and_then(|value| value.parse::<u32>().ok());
         let members = fields.next().unwrap_or_default();
         name == Some("acercontrol")
-            && (gid == Some(account.1) || members.split(',').any(|member| member == account.0))
+            && (gid == Some(account.1)
+                || members.split(',').any(|member| member == account.0))
     });
-    if in_group { Ok(()) } else { Err(denied()) }
+    if in_group {
+        Ok(())
+    } else {
+        Err(denied())
+    }
 }

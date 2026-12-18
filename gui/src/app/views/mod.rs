@@ -4,8 +4,7 @@ mod dashboard;
 mod keyboard;
 mod key_remapping;
 mod maintainers;
-// Temporarily hidden at the user's request; the original page source remains in this file.
-// mod placeholders;
+mod placeholders;
 mod profiles;
 mod settings;
 mod system_controls;
@@ -86,7 +85,9 @@ impl ControlCenter {
             container(toggle).width(Fill).center_x(Fill).into()
         };
         let section_label: Element<'_, Message> = iced::widget::Space::new().height(4).into();
-        let navigation = column(Page::ALL.into_iter().map(|page| {
+        let navigation = column(Page::ALL.into_iter().filter(|page| {
+            *page != Page::Performance || self.hardware_capabilities.performance_modes
+        }).map(|page| {
             components::sidebar_button(
                 page.icon(),
                 page.title(),
@@ -233,7 +234,7 @@ impl ControlCenter {
             Page::Cooling => self.cooling_view(),
             Page::Keyboard => self.keyboard_view(),
             Page::KeyRemapping => self.key_remapping_view(),
-            // Page::Performance => self.performance_view(),
+            Page::Performance => self.performance_view(),
             Page::Battery => self.battery_view(),
             Page::Settings => self.settings_view(),
             Page::System => self.system_controls_view(),
