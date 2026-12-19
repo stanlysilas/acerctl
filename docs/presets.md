@@ -14,10 +14,19 @@ settings**. The available groups are:
 - **Charging limits:** FlexiCharger enabled state and charge thresholds.
 - **App settings:** appearance, color theme, keyboard inactivity behavior, and
   tray behavior.
+- **Performance mode:** the current firmware/kernel-reported profile, when the
+  detected device exposes supported performance modes.
 
 Choose a saved preset to apply or delete it. Unselected groups are left as they
 are. Hardware settings that cannot be read are omitted when the preset is saved.
-Performance modes are not included in presets and are never changed by them.
+Performance profiles are saved by their displayed name rather than a
+device-specific ID. AcerCtl applies one only when the same named mode is
+available on the current device; the daemon and firmware checks still apply.
+
+Use **Tray preset menu** to choose whether the system tray's **Presets**
+submenu lists saved presets or AcerCtl's ready-to-use presets. Choosing one in
+the tray applies it immediately through the same capability checks used by the
+Presets page. **Manage presets…** opens this page.
 
 ## Ready-to-use presets
 
@@ -26,12 +35,21 @@ The starter choices are **Everyday**, **Gaming**, **Battery Care**, and
 to apply before choosing **Apply preset**; unchecked groups stay unchanged.
 
 - **Everyday** uses firmware automatic fan control and medium-brightness static
-  white keyboard lighting.
-- **Gaming** requests maximum fan output and bright cyan Rainbow lighting.
+  white keyboard lighting. When available, it includes Balanced or Quiet
+  performance mode.
+- **Gaming** requests maximum fan output and bright cyan Rainbow lighting. When
+  available, it selects Performance, Balanced performance, Entertainment, or
+  Max power, in that order of preference.
 - **Battery Care** uses firmware automatic fan control, dim warm static lighting,
-  and a 40%–80% charging window.
+  and a 40%–80% charging window. When available, it selects Power saving, Low
+  power, or Quiet performance mode.
 - **Custom Cooling** selects the default software curve for both fans: 45% at
-  60°C and 75% at 80°C.
+  60°C and 75% at 80°C. When available, it includes Balanced or Quiet
+  performance mode.
+
+The Performance checkbox appears for a ready-to-use preset only when that
+preset has a matching mode on the detected device. The four profile names and
+their firmware effects vary by model.
 
 Current starter presets leave system controls and app preferences unchanged. The
 page reports whether the selected settings were applied.

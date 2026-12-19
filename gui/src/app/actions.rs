@@ -247,6 +247,24 @@ impl ControlCenter {
                 start: if enabled { start } else { 95 },
                 stop: if enabled { stop } else { 100 },
             });
+        let performance = self
+            .hardware_capabilities
+            .performance_modes
+            .then(|| {
+                self.performance_status
+                    .as_ref()
+                    .and_then(|status| status.as_ref().ok())
+                    .and_then(Option::as_ref)
+                    .and_then(|(current, _)| {
+                        self.performance_options
+                            .iter()
+                            .find(|(id, _)| id == current)
+                    })
+                    .map(|(_, mode)| app_profiles::PerformanceSettings {
+                        mode: mode.trim().to_owned(),
+                    })
+            })
+            .flatten();
         let captured = app_profiles::Preset {
             name: name.clone(),
             fan: (self.hardware_capabilities.fan_modes
@@ -282,6 +300,7 @@ impl ControlCenter {
                 persist_at_login: Some(self.persist_system_controls),
             }),
             charging,
+            performance,
             app: Some(app_profiles::AppSettings {
                 appearance: self.theme_preference,
                 color_theme: self.color_theme,
@@ -293,6 +312,9 @@ impl ControlCenter {
         let unavailable = (self.preset_save_selection.cooling && captured.fan.is_none())
             || (self.preset_save_selection.keyboard && captured.keyboard.is_none())
             || (self.preset_save_selection.charging && captured.charging.is_none())
+            || (self.preset_save_selection.performance
+                && self.hardware_capabilities.performance_modes
+                && captured.performance.is_none())
             || (self.preset_save_selection.system
                 && captured.system.as_ref().is_some_and(|system| {
                     system.camera.is_none()
@@ -352,6 +374,55 @@ impl ControlCenter {
         };
 
         self.apply_preset(preset, "Saved");
+    }
+
+    fn apply_tray_preset(&mut self, request: instance::TrayPresetRequest) {
+        self.page = Page::Profiles;
+        match request {
+            instance::TrayPresetRequest::Saved(name) => {
+                if let Some(error) = &self.preset_load_error {
+                    self.notice(false, format!("Saved presets are unavailable: {error}"));
+                    return;
+                }
+                let Some(preset) = self.presets.iter().find(|preset| preset.name == name).cloned()
+                else {
+                    self.notice(false, format!("Saved preset '{name}' could not be found"));
+                    return;
+                };
+                self.selected_preset = Some(name.clone());
+                self.preset_name = name;
+                self.apply_preset(preset, "Saved");
+            }
+            instance::TrayPresetRequest::BuiltIn(preset) => {
+                self.selected_builtin_preset = preset;
+                let source = preset.preset_for_modes(&self.performance_options);
+                let mut selection = app_profiles::PresetApplySelection::available_for(&source);
+                if !self.hardware_capabilities.fan_modes
+                    || source.fan.as_ref().is_some_and(|fan| {
+                        fan.mode == app_profiles::FanMode::Custom
+                            && !self.hardware_capabilities.software_fan_curves
+                    })
+                {
+                    selection.cooling = false;
+                }
+                if !self.hardware_capabilities.flexicharger {
+                    selection.charging = false;
+                }
+                if !self.hardware_capabilities.rgb_keyboard {
+                    selection.keyboard = false;
+                }
+                if !self.hardware_capabilities.performance_modes {
+                    selection.performance = false;
+                }
+                self.builtin_apply_selection = selection;
+                let preset = selection.filter(source);
+                if preset.sections().is_empty() {
+                    self.notice(false, "None of this starter preset's settings are available");
+                } else {
+                    self.apply_preset(preset, "Ready-to-use");
+                }
+            }
+        }
     }
 
     fn apply_preset(&mut self, preset: app_profiles::Preset, source: &'static str) {
@@ -505,6 +576,49 @@ impl ControlCenter {
                 }
             } else {
                 failures.push("charging limits (not enabled for this model)".into());
+            }
+        }
+
+        if let Some(performance) = &preset.performance {
+            if !self.hardware_capabilities.performance_modes {
+                failures.push("performance mode (unavailable on this device)".to_owned());
+            } else if let Some((mode, requested_name)) = self
+                .performance_options
+                .iter()
+                .find(|(_, label)| label.trim().eq_ignore_ascii_case(&performance.mode))
+                .map(|(id, label)| (*id, label.clone()))
+            {
+                let result = libacercontrol::dbus::AcerControlDBus::new()
+                    .and_then(|bus| bus.set_performance_mode(mode));
+                let confirmed = libacercontrol::dbus::AcerControlDBus::new()
+                    .and_then(|bus| bus.performance_mode_details());
+                self.performance_status = Some(confirmed.clone());
+                match (result, confirmed) {
+                    (Err(error), _) => failures.push(format!("performance mode ({error})")),
+                    (Ok(()), Ok(Some((actual, _)))) if actual == mode => {
+                        self.performance_selected = Some(mode);
+                    }
+                    (Ok(()), Ok(Some((actual, _)))) => failures.push(format!(
+                        "performance mode (firmware reported {} instead of {})",
+                        self.performance_options
+                            .iter()
+                            .find(|(id, _)| *id == actual)
+                            .map(|(_, label)| label.as_str())
+                            .unwrap_or("another mode"),
+                        requested_name
+                    )),
+                    (Ok(()), Ok(None)) => failures.push(
+                        "performance mode (firmware did not report a profile)".to_owned(),
+                    ),
+                    (Ok(()), Err(error)) => {
+                        failures.push(format!("performance mode readback ({error})"))
+                    }
+                }
+            } else {
+                failures.push(format!(
+                    "performance mode '{}' is not available on this device",
+                    performance.mode
+                ));
             }
         }
 
@@ -1270,12 +1384,22 @@ impl ControlCenter {
             Message::SetPresetSaveSection(section, enabled) => {
                 self.preset_save_selection.set(section, enabled);
             }
+            Message::SetTrayPresetSource(source) => {
+                match app_profiles::save_tray_preset_source(source) {
+                    Ok(()) => {
+                        self.tray_preset_source = source;
+                        instance::request_background_tray_menu_refresh();
+                        self.notice(true, format!("Tray Presets now shows {source}"));
+                    }
+                    Err(error) => self.notice(false, error),
+                }
+            }
             Message::SelectBuiltInPreset(preset) => {
                 self.selected_builtin_preset = preset;
+                let selected = preset.preset_for_modes(&self.performance_options);
                 self.builtin_apply_selection = app_profiles::PresetApplySelection::available_for(
-                    &preset.preset(),
+                    &selected,
                 );
-                let selected = preset.preset();
                 if !self.hardware_capabilities.fan_modes
                     || selected.fan.as_ref().is_some_and(|fan| {
                         fan.mode == app_profiles::FanMode::Custom
@@ -1296,18 +1420,25 @@ impl ControlCenter {
                     && !self.hardware_capabilities.rgb_keyboard
                 {
                     self.notice(false, "Keyboard lighting is unavailable on this device");
+                } else if section == app_profiles::PresetSection::Performance
+                    && !self.hardware_capabilities.performance_modes
+                {
+                    self.notice(false, "Performance modes are unavailable on this device");
                 } else {
                     self.builtin_apply_selection.set(section, enabled);
                 }
             }
             Message::ApplyBuiltInPreset(preset) => {
-                let preset = self.builtin_apply_selection.filter(preset.preset());
+                let preset = self
+                    .builtin_apply_selection
+                    .filter(preset.preset_for_modes(&self.performance_options));
                 if preset.sections().is_empty() {
                     self.notice(false, "Select at least one setting to apply");
                 } else {
                     self.apply_preset(preset, "Ready-to-use");
                 }
             }
+            Message::ApplyTrayPreset(request) => self.apply_tray_preset(request),
             Message::DeletePreset => self.delete_selected_preset(),
             Message::BrightnessChanged(value) => {
                 self.brightness = value;
@@ -1898,6 +2029,11 @@ impl ControlCenter {
                     self.system_control_status =
                         crate::system_controls::SystemControlState::default();
                     self.last_system_control_sync = Instant::now();
+                }
+                if let Some(request) =
+                    instance::take_tray_preset_request().or_else(|| self.pending_tray_preset.take())
+                {
+                    return self.update(Message::ApplyTrayPreset(request));
                 }
                 if let Some(page) = instance::take_navigation_request() {
                     return self.update(Message::Navigate(page));

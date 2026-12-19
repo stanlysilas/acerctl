@@ -60,6 +60,21 @@ impl ControlCenter {
         } else {
             iced::widget::Space::new().width(0).into()
         };
+        let performance_save_option: Element<'_, Message> = if self
+            .hardware_capabilities
+            .performance_modes
+        {
+            checkbox(self.preset_save_selection.performance)
+                .label("Performance mode")
+                .size(14)
+                .style(components::primary_checkbox_style)
+                .on_toggle(|enabled| {
+                    Message::SetPresetSaveSection(app_profiles::PresetSection::Performance, enabled)
+                })
+                .into()
+        } else {
+            iced::widget::Space::new().width(0).into()
+        };
         let save_options = column![
             row![
                 cooling_save_option,
@@ -82,6 +97,7 @@ impl ControlCenter {
                     .on_toggle(|enabled| {
                         Message::SetPresetSaveSection(app_profiles::PresetSection::App, enabled)
                     }),
+                performance_save_option,
             ]
             .spacing(10),
         ]
@@ -92,6 +108,24 @@ impl ControlCenter {
             components::section_hint(
                 "Save a named snapshot of AcerCtl controls, then apply it across the app with one action."
             ),
+            row![
+                text("Tray preset menu")
+                    .size(12)
+                    .style(theme::muted_text_style),
+                pick_list(
+                    app_profiles::TrayPresetSource::ALL,
+                    Some(self.tray_preset_source),
+                    Message::SetTrayPresetSource
+                )
+                .padding([7, 12])
+                .menu_window_padding(8)
+                .text_size(12)
+                .width(230)
+                .style(components::compact_pick_list_style)
+                .menu_style(components::compact_pick_list_menu_style),
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center),
             components::section_hint("Include the settings groups you want this preset to save."),
             save_options,
             row![
@@ -160,7 +194,9 @@ impl ControlCenter {
         }
 
         let manager = panel(manager);
-        let built_in_preset = self.selected_builtin_preset.preset();
+        let built_in_preset = self
+            .selected_builtin_preset
+            .preset_for_modes(&self.performance_options);
         let built_in_preset_applied = self.built_in_preset_is_applied(&built_in_preset);
         let mut apply_options = column![].spacing(7);
         if let Some(fan) = &built_in_preset.fan
@@ -226,6 +262,20 @@ impl ControlCenter {
                     .on_toggle(|enabled| {
                         Message::SetBuiltInPresetSection(
                             app_profiles::PresetSection::Charging,
+                            enabled,
+                        )
+                    }),
+            );
+        }
+        if let Some(performance) = &built_in_preset.performance {
+            apply_options = apply_options.push(
+                checkbox(self.builtin_apply_selection.performance)
+                    .label(format!("Performance mode: {}", performance.mode))
+                    .size(14)
+                    .style(components::primary_checkbox_style)
+                    .on_toggle(|enabled| {
+                        Message::SetBuiltInPresetSection(
+                            app_profiles::PresetSection::Performance,
                             enabled,
                         )
                     }),
@@ -352,6 +402,28 @@ impl ControlCenter {
                 return false;
             };
             if (*enabled, *start, *stop) != (charging.enabled, charging.start, charging.stop) {
+                return false;
+            }
+        }
+
+        if selection.performance {
+            let Some(performance) = &preset.performance else {
+                return false;
+            };
+            let Some(current) = self
+                .performance_status
+                .as_ref()
+                .and_then(|status| status.as_ref().ok())
+                .and_then(Option::as_ref)
+                .map(|(id, _)| *id)
+            else {
+                return false;
+            };
+            if !self
+                .performance_options
+                .iter()
+                .any(|(id, label)| *id == current && label.eq_ignore_ascii_case(&performance.mode))
+            {
                 return false;
             }
         }

@@ -38,9 +38,17 @@ shortcut, where you can sign in and star the project.
 
 When a background feature uses the tray, its menu can open the Dashboard,
 Presets, Cooling, Keyboard lighting, System controls, Battery, or Settings
-directly. The tray icon and menu icons use monochrome artwork, regardless of
-the selected app icon. **Open AcerCtl** focuses an existing window or opens
-one, and **Quit** stops the background service.
+directly. The **Presets** item opens a submenu with quick-apply entries from
+the list selected on the Presets page. Choose **Saved presets** to show the
+user's presets or **Ready-to-use presets** to show AcerCtl's starter presets;
+**Manage presets…** opens the full page. Changing this choice refreshes the
+tray submenu while AcerCtl is running. Applying a tray preset uses the same
+hardware capability checks as applying it in the app. The **Performance**
+shortcut appears only when AcerCtl reports a supported mode, options, and a
+valid current profile for the device. The tray icon and menu icons use
+monochrome artwork, regardless of the selected app icon. **Open AcerCtl**
+focuses an existing window or opens one, and **Quit** stops the background
+service.
 
 ## Appearance
 

@@ -302,11 +302,14 @@ for all background features removes the login startup entry. The **Minimize to
 system tray when closing the window** option is
 available in Settings. When enabled, closing the window exits the UI process
 while leaving the tray and inactivity controller running. The tray menu can
-open the Dashboard, Presets, Cooling, Keyboard lighting, System controls,
-Battery, or Settings; **Check for updates** reports its result in a desktop
-notification without opening the window. The tray icon and menu icons use
-monochrome artwork. **Open AcerCtl** focuses an existing window or opens one,
-and **Quit** stops the background process. This separate process model also
+open the Dashboard, Cooling, Keyboard lighting, System controls, Battery, and
+Settings. Its **Presets** submenu quick-applies either saved presets or
+ready-to-use presets, selected on the Presets page. The **Performance** shortcut
+is shown only when AcerCtl detects valid performance-mode support. **Check for
+updates** reports its result in a desktop notification without opening the
+window. The tray icon and menu icons use monochrome artwork. **Open AcerCtl**
+focuses an existing window or opens one, and **Quit** stops the background
+process. This separate process model also
 supports Wayland, where native windows cannot be hidden after mapping. If the
 desktop session has no StatusNotifier tray host, the app opens visibly so it
 stays accessible.

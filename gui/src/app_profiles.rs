@@ -76,6 +76,13 @@ pub(crate) struct ChargingSettings {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct PerformanceSettings {
+    /// Store the firmware/kernel-reported label, not a device-specific ID.
+    pub(crate) mode: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct AppSettings {
     pub(crate) appearance: super::app::theme::ThemePreference,
     pub(crate) color_theme: super::app::theme::ColorTheme,
@@ -94,6 +101,8 @@ pub(crate) struct Preset {
     pub(crate) system: Option<SystemSettings>,
     pub(crate) charging: Option<ChargingSettings>,
     pub(crate) app: Option<AppSettings>,
+    #[serde(default)]
+    pub(crate) performance: Option<PerformanceSettings>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +112,7 @@ pub(crate) enum PresetSection {
     System,
     Charging,
     App,
+    Performance,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,6 +122,7 @@ pub(crate) struct PresetApplySelection {
     pub(crate) system: bool,
     pub(crate) charging: bool,
     pub(crate) app: bool,
+    pub(crate) performance: bool,
 }
 
 impl PresetApplySelection {
@@ -121,6 +132,7 @@ impl PresetApplySelection {
         system: true,
         charging: true,
         app: true,
+        performance: true,
     };
 
     pub(crate) fn available_for(preset: &Preset) -> Self {
@@ -130,6 +142,7 @@ impl PresetApplySelection {
             system: preset.system.is_some(),
             charging: preset.charging.is_some(),
             app: preset.app.is_some(),
+            performance: preset.performance.is_some(),
         }
     }
 
@@ -140,11 +153,17 @@ impl PresetApplySelection {
             PresetSection::System => self.system = enabled,
             PresetSection::Charging => self.charging = enabled,
             PresetSection::App => self.app = enabled,
+            PresetSection::Performance => self.performance = enabled,
         }
     }
 
     pub(crate) fn any_enabled(self) -> bool {
-        self.cooling || self.keyboard || self.system || self.charging || self.app
+        self.cooling
+            || self.keyboard
+            || self.system
+            || self.charging
+            || self.app
+            || self.performance
     }
 
     pub(crate) fn filter(self, mut preset: Preset) -> Preset {
@@ -163,6 +182,9 @@ impl PresetApplySelection {
         if !self.app {
             preset.app = None;
         }
+        if !self.performance {
+            preset.performance = None;
+        }
         preset
     }
 }
@@ -175,6 +197,32 @@ pub(crate) enum BuiltInPreset {
     CustomCooling,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TrayPresetSource {
+    Saved,
+    ReadyToUse,
+}
+
+impl TrayPresetSource {
+    pub(crate) const ALL: [Self; 2] = [Self::Saved, Self::ReadyToUse];
+
+    fn config_value(self) -> &'static str {
+        match self {
+            Self::Saved => "saved",
+            Self::ReadyToUse => "ready-to-use",
+        }
+    }
+}
+
+impl std::fmt::Display for TrayPresetSource {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Saved => "Saved presets",
+            Self::ReadyToUse => "Ready-to-use presets",
+        })
+    }
+}
+
 impl BuiltInPreset {
     pub(crate) const ALL: [Self; 4] = [
         Self::Everyday,
@@ -184,6 +232,25 @@ impl BuiltInPreset {
     ];
 
     pub(crate) const DEFAULT: Self = Self::Everyday;
+
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::Everyday => "everyday",
+            Self::Gaming => "gaming",
+            Self::BatteryCare => "battery-care",
+            Self::CustomCooling => "custom-cooling",
+        }
+    }
+
+    pub(crate) fn from_key(key: &str) -> Option<Self> {
+        Some(match key {
+            "everyday" => Self::Everyday,
+            "gaming" => Self::Gaming,
+            "battery-care" => Self::BatteryCare,
+            "custom-cooling" => Self::CustomCooling,
+            _ => return None,
+        })
+    }
 
     pub(crate) fn description(self) -> &'static str {
         match self {
@@ -241,7 +308,32 @@ impl BuiltInPreset {
             system: None,
             charging,
             app: None,
+            performance: None,
         }
+    }
+
+    pub(crate) fn preset_for_modes(self, modes: &[(u8, String)]) -> Preset {
+        let mut preset = self.preset();
+        let preferred_names: &[&str] = match self {
+            Self::Everyday => &["Balanced", "Quiet"],
+            Self::Gaming => &[
+                "Performance",
+                "Balanced performance",
+                "Entertainment",
+                "Max power",
+            ],
+            Self::BatteryCare => &["Power saving", "Low power", "Quiet"],
+            Self::CustomCooling => &["Balanced", "Quiet"],
+        };
+        preset.performance = preferred_names.iter().find_map(|preferred| {
+            modes
+                .iter()
+                .find(|(_, label)| label.trim().eq_ignore_ascii_case(preferred))
+                .map(|(_, label)| PerformanceSettings {
+                    mode: label.trim().to_owned(),
+                })
+        });
+        preset
     }
 }
 
@@ -337,6 +429,18 @@ impl Preset {
                     ));
                 }
             }
+            if let Some(performance) = &preset.performance {
+                let mode = performance.mode.trim();
+                if mode.is_empty()
+                    || mode.chars().count() > 80
+                    || mode.chars().any(char::is_control)
+                {
+                    return Err(format!(
+                        "Preset '{}' has an invalid performance mode name",
+                        preset.name
+                    ));
+                }
+            }
         }
         Ok(())
     }
@@ -358,6 +462,9 @@ impl Preset {
         if self.app.is_some() {
             sections.push("Appearance and behavior");
         }
+        if self.performance.is_some() {
+            sections.push("Performance mode");
+        }
         sections
     }
 
@@ -375,6 +482,7 @@ impl Preset {
             system: None,
             charging: None,
             app: None,
+            performance: None,
         }
     }
 }
@@ -447,4 +555,40 @@ fn save_presets_to(path: &Path, presets: &[Preset]) -> Result<(), String> {
 
 fn presets_path() -> std::path::PathBuf {
     crate::keyboard_idle::app_config_dir().join("presets.json")
+}
+
+pub(crate) fn load_tray_preset_source() -> TrayPresetSource {
+    match std::fs::read_to_string(tray_preset_source_path()) {
+        Ok(value) => match value.trim() {
+            "ready-to-use" => TrayPresetSource::ReadyToUse,
+            "saved" => TrayPresetSource::Saved,
+            _ => {
+                log::warn!("Unknown tray preset list preference; using saved presets");
+                TrayPresetSource::Saved
+            }
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => TrayPresetSource::Saved,
+        Err(error) => {
+            log::warn!("Could not read tray preset list preference: {error}");
+            TrayPresetSource::Saved
+        }
+    }
+}
+
+pub(crate) fn save_tray_preset_source(source: TrayPresetSource) -> Result<(), String> {
+    let path = tray_preset_source_path();
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Could not locate the AcerCtl settings directory".to_owned())?;
+    std::fs::create_dir_all(parent)
+        .map_err(|error| format!("Could not create the AcerCtl settings directory: {error}"))?;
+    let temporary = path.with_extension(format!("tmp-{}", std::process::id()));
+    std::fs::write(&temporary, source.config_value())
+        .map_err(|error| format!("Could not save the tray preset list: {error}"))?;
+    std::fs::rename(temporary, path)
+        .map_err(|error| format!("Could not save the tray preset list: {error}"))
+}
+
+fn tray_preset_source_path() -> std::path::PathBuf {
+    crate::keyboard_idle::app_config_dir().join("tray-preset-source")
 }

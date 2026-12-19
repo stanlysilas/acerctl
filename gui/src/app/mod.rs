@@ -60,6 +60,8 @@ pub(crate) struct ControlCenter {
     preset_save_selection: app_profiles::PresetApplySelection,
     selected_builtin_preset: app_profiles::BuiltInPreset,
     builtin_apply_selection: app_profiles::PresetApplySelection,
+    tray_preset_source: app_profiles::TrayPresetSource,
+    pending_tray_preset: Option<instance::TrayPresetRequest>,
     last_applied_preset: Option<(String, &'static str, bool)>,
     preset_load_error: Option<String>,
     notice: Option<(bool, String, Instant)>,
@@ -284,10 +286,11 @@ impl ControlCenter {
             .first()
             .map(|preset| preset.name.clone());
         let selected_builtin_preset = app_profiles::BuiltInPreset::DEFAULT;
+        let selected_builtin =
+            selected_builtin_preset.preset_for_modes(&performance_options);
         let mut builtin_apply_selection = app_profiles::PresetApplySelection::available_for(
-            &selected_builtin_preset.preset(),
+            &selected_builtin,
         );
-        let selected_builtin = selected_builtin_preset.preset();
         if !hardware_capabilities.fan_modes
             || selected_builtin.fan.as_ref().is_some_and(|fan| {
                 fan.mode == app_profiles::FanMode::Custom
@@ -301,6 +304,9 @@ impl ControlCenter {
         }
         if !hardware_capabilities.rgb_keyboard {
             builtin_apply_selection.keyboard = false;
+        }
+        if !hardware_capabilities.performance_modes {
+            builtin_apply_selection.performance = false;
         }
         let minimize_to_tray = keyboard_idle::load_minimize_to_tray();
         let persist_system_controls = system_controls::persistent_enabled();
@@ -348,6 +354,8 @@ impl ControlCenter {
             preset_save_selection: app_profiles::PresetApplySelection::ALL,
             selected_builtin_preset,
             builtin_apply_selection,
+            tray_preset_source: app_profiles::load_tray_preset_source(),
+            pending_tray_preset: instance::requested_tray_preset(),
             last_applied_preset: None,
             preset_load_error,
             system_control_status: system_controls::SystemControlState::default(), last_system_control_sync: Instant::now(),

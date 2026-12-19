@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use crate::{
     app::Page,
-    instance,
+    app_profiles, instance,
     keyboard_effect::{self, BackgroundController},
     keyboard_idle, keyboard_remap,
     libacercontrol::dbus::AcerControlDBus,
@@ -23,7 +23,9 @@ const WATCHER_OFFLINE: u8 = 2;
 const TRAY_STARTUP_GRACE: Duration = Duration::from_secs(20);
 
 #[derive(Debug)]
-struct ControlCenterTray;
+struct ControlCenterTray {
+    performance_modes_supported: bool,
+}
 
 impl Tray for ControlCenterTray {
     fn id(&self) -> String {
@@ -74,7 +76,7 @@ impl Tray for ControlCenterTray {
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
-        use ksni::menu::StandardItem;
+        use ksni::menu::{StandardItem, SubMenu};
 
         let mut items = vec![
             StandardItem {
@@ -89,14 +91,24 @@ impl Tray for ControlCenterTray {
             MenuItem::Separator,
         ];
 
+        items.push(page_menu_item(
+            "Dashboard",
+            Page::Dashboard,
+            "view-app-grid-symbolic",
+        ));
+        let source = app_profiles::load_tray_preset_source();
+        items.push(
+            SubMenu {
+                label: "Presets".to_owned(),
+                icon_name: "document-properties-symbolic".to_owned(),
+                submenu: preset_menu_items(source),
+                ..Default::default()
+            }
+            .into(),
+        );
+
         for (label, page, icon_name) in [
-            ("Dashboard", Page::Dashboard, "view-app-grid-symbolic"),
-            ("Presets", Page::Profiles, "document-properties-symbolic"),
-            (
-                "Cooling",
-                Page::Cooling,
-                "weather-windy-symbolic",
-            ),
+            ("Cooling", Page::Cooling, "weather-windy-symbolic"),
             (
                 "Keyboard lighting",
                 Page::Keyboard,
@@ -110,21 +122,14 @@ impl Tray for ControlCenterTray {
             ("Battery", Page::Battery, "battery-symbolic"),
             ("Settings", Page::Settings, "emblem-system-symbolic"),
         ] {
-            items.push(
-                StandardItem {
-                    label: label.to_owned(),
-                    icon_name: icon_name.to_owned(),
-                    activate: Box::new(move |_| {
-                        if let Err(error) = instance::navigate_or_launch_page(page) {
-                            log::warn!(
-                                "Could not open the AcerCtl {label} page from the tray: {error}"
-                            );
-                        }
-                    }),
-                    ..Default::default()
-                }
-                .into(),
-            );
+            items.push(page_menu_item(label, page, icon_name));
+        }
+        if self.performance_modes_supported {
+            items.push(page_menu_item(
+                "Performance",
+                Page::Performance,
+                "chart-line-symbolic",
+            ));
         }
 
         items.extend([
@@ -153,20 +158,114 @@ impl Tray for ControlCenterTray {
     }
 }
 
+fn page_menu_item(
+    label: &'static str,
+    page: Page,
+    icon_name: &'static str,
+) -> MenuItem<ControlCenterTray> {
+    use ksni::menu::StandardItem;
+
+    StandardItem {
+        label: label.to_owned(),
+        icon_name: icon_name.to_owned(),
+        activate: Box::new(move |_| {
+            if let Err(error) = instance::navigate_or_launch_page(page) {
+                log::warn!("Could not open the AcerCtl {label} page from the tray: {error}");
+            }
+        }),
+        ..Default::default()
+    }
+    .into()
+}
+
+fn preset_menu_items(source: app_profiles::TrayPresetSource) -> Vec<MenuItem<ControlCenterTray>> {
+    use ksni::menu::StandardItem;
+
+    let mut items = Vec::new();
+    match source {
+        app_profiles::TrayPresetSource::Saved => match app_profiles::load_presets() {
+            Ok(presets) if !presets.is_empty() => {
+                for preset in presets {
+                    let name = preset.name;
+                    items.push(tray_preset_menu_item(
+                        name.clone(),
+                        instance::TrayPresetRequest::Saved(name),
+                    ));
+                }
+            }
+            Ok(_) => items.push(
+                StandardItem {
+                    label: "No saved presets".to_owned(),
+                    enabled: false,
+                    ..Default::default()
+                }
+                .into(),
+            ),
+            Err(error) => {
+                log::warn!("Could not load saved presets for the tray menu: {error}");
+                items.push(
+                    StandardItem {
+                        label: "Saved presets unavailable".to_owned(),
+                        enabled: false,
+                        ..Default::default()
+                    }
+                    .into(),
+                );
+            }
+        },
+        app_profiles::TrayPresetSource::ReadyToUse => {
+            for preset in app_profiles::BuiltInPreset::ALL {
+                items.push(tray_preset_menu_item(
+                    preset.to_string(),
+                    instance::TrayPresetRequest::BuiltIn(preset),
+                ));
+            }
+        }
+    }
+    items.push(MenuItem::Separator);
+    items.push(page_menu_item(
+        "Manage presets…",
+        Page::Profiles,
+        "document-properties-symbolic",
+    ));
+    items
+}
+
+fn tray_preset_menu_item(
+    label: String,
+    request: instance::TrayPresetRequest,
+) -> MenuItem<ControlCenterTray> {
+    use ksni::menu::StandardItem;
+
+    StandardItem {
+        label,
+        icon_name: "document-properties-symbolic".to_owned(),
+        activate: Box::new(move |_| {
+            if let Err(error) = instance::apply_tray_preset(request.clone()) {
+                log::warn!("Could not apply the selected preset from the tray: {error}");
+            }
+        }),
+        ..Default::default()
+    }
+    .into()
+}
+
 pub struct TrayController {
     _handle: Handle<ControlCenterTray>,
 }
 
 impl TrayController {
-    pub fn start() -> Result<Self, String> {
+    pub fn start(performance_modes_supported: bool) -> Result<Self, String> {
         WATCHER_STATE.store(WATCHER_UNKNOWN, Ordering::Release);
-        let handle = ControlCenterTray
-            // The background service can start before the desktop publishes
-            // its standard StatusNotifierWatcher. Let ksni register when the
-            // watcher appears instead of reporting this startup race.
-            .assume_sni_available(true)
-            .spawn()
-            .map_err(|error| format!("Could not create system tray icon: {error}"))?;
+        // The background service can start before the desktop publishes
+        // its standard StatusNotifierWatcher. Let ksni register when the
+        // watcher appears instead of reporting this startup race.
+        let handle = ControlCenterTray {
+            performance_modes_supported,
+        }
+        .assume_sni_available(true)
+        .spawn()
+        .map_err(|error| format!("Could not create system tray icon: {error}"))?;
         let _ = WATCHER_STATE.compare_exchange(
             WATCHER_UNKNOWN,
             WATCHER_ONLINE,
@@ -174,6 +273,13 @@ impl TrayController {
             Ordering::Acquire,
         );
         Ok(Self { _handle: handle })
+    }
+
+    fn refresh(&self) {
+        let supported = performance_modes_supported();
+        let _ = self
+            ._handle
+            .update(|tray| tray.performance_modes_supported = supported);
     }
 }
 
@@ -198,7 +304,7 @@ pub fn run_background_service() -> Result<(), String> {
         );
     }
 
-    let mut tray = None;
+    let mut tray: Option<TrayController> = None;
 
     let hardware_capabilities = AcerControlDBus::new()
         .and_then(|bus| bus.hardware_capabilities())
@@ -268,6 +374,12 @@ pub fn run_background_service() -> Result<(), String> {
     let mut no_background_requirements_since: Option<Instant> = None;
 
     loop {
+        if instance::take_background_tray_menu_refresh_request()
+            && let Some(controller) = tray.as_ref()
+        {
+            controller.refresh();
+        }
+
         if instance::take_background_activation_request() || take_activation_request() {
             if let Err(error) = instance::activate_or_launch_window() {
                 log::warn!("Could not activate the main window: {error}");
@@ -321,7 +433,7 @@ pub fn run_background_service() -> Result<(), String> {
 
         if should_show_tray() {
             if tray.is_none() {
-                match TrayController::start() {
+                match TrayController::start(performance_modes_supported()) {
                     Ok(controller) => {
                         tray = Some(controller);
                         tray_failure_notified = false;
@@ -471,6 +583,28 @@ fn should_show_tray() -> bool {
         || keyboard_remap::load_settings().enabled
         || keyboard_remap::test_session_active()
         || crate::hotkey::enabled()
+}
+
+fn performance_modes_supported() -> bool {
+    let Ok(bus) = AcerControlDBus::new() else {
+        return false;
+    };
+    if !bus
+        .hardware_capabilities()
+        .is_ok_and(|capabilities| capabilities.performance_modes)
+    {
+        return false;
+    }
+    let Ok(options) = bus.performance_mode_options() else {
+        return false;
+    };
+    let Ok(Some((current_id, _))) = bus.performance_mode_details() else {
+        return false;
+    };
+    !options.is_empty()
+        && options
+            .iter()
+            .any(|(option_id, _)| *option_id == current_id)
 }
 
 fn background_service_required() -> bool {

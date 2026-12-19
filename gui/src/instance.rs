@@ -3,11 +3,12 @@ use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 
 pub const APP_ID: &str = "acerctl";
-const BACKGROUND_SERVICE_PROTOCOL: &str = "keyboard-effects-v5";
+const BACKGROUND_SERVICE_PROTOCOL: &str = "keyboard-effects-v7";
 const BACKGROUND_SERVICE_START_TIMEOUT: Duration = Duration::from_secs(2);
 static ACTIVATE_REQUESTED: AtomicBool = AtomicBool::new(false);
 static WINDOW_NAVIGATION_REQUESTED: AtomicU8 = AtomicU8::new(0);
@@ -16,6 +17,14 @@ static RESTARTING_BACKGROUND_SERVICE: AtomicBool = AtomicBool::new(false);
 static RESTART_QUIT_REQUEST_RECEIVED: AtomicBool = AtomicBool::new(false);
 static BACKGROUND_ACTIVATE_REQUESTED: AtomicBool = AtomicBool::new(false);
 static BACKGROUND_QUIT_REQUESTED: AtomicBool = AtomicBool::new(false);
+static BACKGROUND_TRAY_MENU_REFRESH_REQUESTED: AtomicBool = AtomicBool::new(false);
+static WINDOW_TRAY_PRESET_REQUESTED: Mutex<Option<TrayPresetRequest>> = Mutex::new(None);
+
+#[derive(Debug, Clone)]
+pub(crate) enum TrayPresetRequest {
+    Saved(String),
+    BuiltIn(crate::app_profiles::BuiltInPreset),
+}
 
 // Ensure one GUI process per logged-in user. A second launch asks the first
 // instance to focus its window and exits immediately.
@@ -55,11 +64,20 @@ pub fn ensure_single_instance(background: bool) -> Result<bool, String> {
                                         }
                                         (true, "activate") => BACKGROUND_ACTIVATE_REQUESTED.store(true, Ordering::Release),
                                         (true, "quit") => BACKGROUND_QUIT_REQUESTED.store(true, Ordering::Release),
+                                        (true, "refresh-tray") => BACKGROUND_TRAY_MENU_REFRESH_REQUESTED.store(true, Ordering::Release),
                                         (false, "activate") => ACTIVATE_REQUESTED.store(true, Ordering::Release),
                                         (false, command) if command.starts_with("navigate:") => {
                                             if let Some(page) = crate::app::Page::from_route_key(&command[9..]) {
                                                 WINDOW_NAVIGATION_REQUESTED.store(page.route_code(), Ordering::Release);
                                                 ACTIVATE_REQUESTED.store(true, Ordering::Release);
+                                            }
+                                        }
+                                        (false, command) if command.starts_with("tray-preset:") => {
+                                            if let Some(request) = parse_tray_preset_request(&command[12..]) {
+                                                if let Ok(mut pending) = WINDOW_TRAY_PRESET_REQUESTED.lock() {
+                                                    *pending = Some(request);
+                                                    ACTIVATE_REQUESTED.store(true, Ordering::Release);
+                                                }
                                             }
                                         }
                                         (false, "quit") => {
@@ -84,8 +102,14 @@ pub fn ensure_single_instance(background: bool) -> Result<bool, String> {
                 match UnixStream::connect(&socket_path) {
                     Ok(mut stream) => {
                         if !background {
-                            let command = requested_page()
-                                .map(|page| format!("navigate:{}", page.route_key()))
+                            let command = requested_tray_preset()
+                                .map(|request| {
+                                    format!("tray-preset:{}", encode_tray_preset_request(&request))
+                                })
+                                .or_else(|| {
+                                    requested_page()
+                                        .map(|page| format!("navigate:{}", page.route_key()))
+                                })
                                 .unwrap_or_else(|| "activate".to_owned());
                             stream
                                 .write_all(format!("{command}\n").as_bytes())
@@ -205,6 +229,90 @@ pub fn navigate_or_launch_page(page: crate::app::Page) -> Result<(), String> {
         .map_err(|error| format!("Could not open the AcerCtl {} page: {error}", page.title()))
 }
 
+pub(crate) fn apply_tray_preset(request: TrayPresetRequest) -> Result<(), String> {
+    let encoded = encode_tray_preset_request(&request);
+    if connect_and_send(false, &format!("tray-preset:{encoded}")).is_ok() {
+        return Ok(());
+    }
+    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+    std::process::Command::new(executable)
+        .arg("--window")
+        .arg("--page=presets")
+        .arg(format!("--tray-preset={encoded}"))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("Could not apply the selected tray preset: {error}"))
+}
+
+pub(crate) fn requested_tray_preset() -> Option<TrayPresetRequest> {
+    std::env::args().find_map(|argument| {
+        argument
+            .strip_prefix("--tray-preset=")
+            .and_then(parse_tray_preset_request)
+    })
+}
+
+pub(crate) fn take_tray_preset_request() -> Option<TrayPresetRequest> {
+    WINDOW_TRAY_PRESET_REQUESTED
+        .lock()
+        .ok()
+        .and_then(|mut pending| pending.take())
+}
+
+fn encode_tray_preset_request(request: &TrayPresetRequest) -> String {
+    match request {
+        TrayPresetRequest::Saved(name) => format!("saved:{}", hex_encode(name.as_bytes())),
+        TrayPresetRequest::BuiltIn(preset) => format!("builtin:{}", preset.key()),
+    }
+}
+
+fn parse_tray_preset_request(encoded: &str) -> Option<TrayPresetRequest> {
+    if encoded.len() > 340 {
+        return None;
+    }
+    if let Some(hex_name) = encoded.strip_prefix("saved:") {
+        let name = String::from_utf8(hex_decode(hex_name)?).ok()?;
+        let normalized = crate::app_profiles::Preset::normalize_name(&name).ok()?;
+        return (normalized == name).then_some(TrayPresetRequest::Saved(name));
+    }
+    encoded
+        .strip_prefix("builtin:")
+        .and_then(crate::app_profiles::BuiltInPreset::from_key)
+        .map(TrayPresetRequest::BuiltIn)
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut encoded = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        encoded.push(HEX[(byte >> 4) as usize] as char);
+        encoded.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    encoded
+}
+
+fn hex_decode(encoded: &str) -> Option<Vec<u8>> {
+    if encoded.is_empty() || encoded.len() % 2 != 0 || encoded.len() > 320 {
+        return None;
+    }
+    encoded
+        .as_bytes()
+        .chunks_exact(2)
+        .map(|pair| {
+            let digit = |byte: u8| match byte {
+                b'0'..=b'9' => Some(byte - b'0'),
+                b'a'..=b'f' => Some(byte - b'a' + 10),
+                b'A'..=b'F' => Some(byte - b'A' + 10),
+                _ => None,
+            };
+            Some((digit(pair[0])? << 4) | digit(pair[1])?)
+        })
+        .collect()
+}
+
 pub(crate) fn requested_page() -> Option<crate::app::Page> {
     std::env::args().find_map(|argument| {
         argument
@@ -215,6 +323,14 @@ pub(crate) fn requested_page() -> Option<crate::app::Page> {
 
 pub fn request_background_quit() {
     let _ = connect_and_send(true, "quit");
+}
+
+pub(crate) fn request_background_tray_menu_refresh() {
+    let _ = connect_and_send(true, "refresh-tray");
+}
+
+pub(crate) fn take_background_tray_menu_refresh_request() -> bool {
+    BACKGROUND_TRAY_MENU_REFRESH_REQUESTED.swap(false, Ordering::AcqRel)
 }
 
 pub fn request_window_quit() {
