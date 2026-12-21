@@ -8,12 +8,7 @@ pub fn cpu_fan_rpm() -> Result<i32, String> {
 
     let mut rpm: c_int = 0;
 
-    let ret = unsafe {
-        ffi::acer_cpu_fan_rpm(
-            ctx.as_ptr(),
-            &mut rpm,
-        )
-    };
+    let ret = unsafe { ffi::acer_cpu_fan_rpm(ctx.as_ptr(), &mut rpm) };
 
     if ret < 0 {
         return Err("Failed to read processor fan speed".into());
@@ -27,12 +22,7 @@ pub fn gpu_fan_rpm() -> Result<i32, String> {
 
     let mut rpm: c_int = 0;
 
-    let ret = unsafe {
-        ffi::acer_gpu_fan_rpm(
-            ctx.as_ptr(),
-            &mut rpm,
-        )
-    };
+    let ret = unsafe { ffi::acer_gpu_fan_rpm(ctx.as_ptr(), &mut rpm) };
 
     if ret < 0 {
         return Err("Failed to read graphics processor fan speed".into());
@@ -65,12 +55,7 @@ pub fn cpu_temperature() -> Result<i32, String> {
 
     let mut temperature: c_int = 0;
 
-    let ret = unsafe {
-        ffi::acer_cpu_temperature(
-            ctx.as_ptr(),
-            &mut temperature,
-        )
-    };
+    let ret = unsafe { ffi::acer_cpu_temperature(ctx.as_ptr(), &mut temperature) };
 
     if ret < 0 {
         return Err("Failed to read processor temperature".into());
@@ -84,12 +69,7 @@ pub fn gpu_temperature() -> Result<i32, String> {
 
     let mut temperature: c_int = 0;
 
-    let ret = unsafe {
-        ffi::acer_gpu_temperature(
-            ctx.as_ptr(),
-            &mut temperature,
-        )
-    };
+    let ret = unsafe { ffi::acer_gpu_temperature(ctx.as_ptr(), &mut temperature) };
 
     if ret < 0 {
         return Err("Failed to read graphics processor temperature".into());

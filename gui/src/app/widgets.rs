@@ -255,9 +255,7 @@ pub(super) fn palette_swatches(color: Color) -> Element<'static, Message> {
     );
     row(super::color::PALETTE
         .iter()
-        .map(|&(red, green, blue)| {
-            palette_button(red, green, blue, (red, green, blue) == current)
-        })
+        .map(|&(red, green, blue)| palette_button(red, green, blue, (red, green, blue) == current))
         .collect::<Vec<_>>())
     .spacing(7)
     .width(Fill)

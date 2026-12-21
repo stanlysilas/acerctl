@@ -2,13 +2,13 @@ use std::io::Write;
 use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::thread;
 use std::time::Duration;
 
 pub const APP_ID: &str = "acerctl";
-const BACKGROUND_SERVICE_PROTOCOL: &str = "keyboard-effects-v7";
+const BACKGROUND_SERVICE_PROTOCOL: &str = "keyboard-effects-v8";
 const BACKGROUND_SERVICE_START_TIMEOUT: Duration = Duration::from_secs(2);
 static ACTIVATE_REQUESTED: AtomicBool = AtomicBool::new(false);
 static WINDOW_NAVIGATION_REQUESTED: AtomicU8 = AtomicU8::new(0);
@@ -18,12 +18,20 @@ static RESTART_QUIT_REQUEST_RECEIVED: AtomicBool = AtomicBool::new(false);
 static BACKGROUND_ACTIVATE_REQUESTED: AtomicBool = AtomicBool::new(false);
 static BACKGROUND_QUIT_REQUESTED: AtomicBool = AtomicBool::new(false);
 static BACKGROUND_TRAY_MENU_REFRESH_REQUESTED: AtomicBool = AtomicBool::new(false);
+static BACKGROUND_TRAY_ACTIONS: Mutex<Vec<BackgroundTrayAction>> = Mutex::new(Vec::new());
 static WINDOW_TRAY_PRESET_REQUESTED: Mutex<Option<TrayPresetRequest>> = Mutex::new(None);
+const MAX_PENDING_TRAY_ACTIONS: usize = 8;
 
 #[derive(Debug, Clone)]
 pub(crate) enum TrayPresetRequest {
     Saved(String),
     BuiltIn(crate::app_profiles::BuiltInPreset),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum BackgroundTrayAction {
+    Preset(TrayPresetRequest),
+    Performance(u8),
 }
 
 // Ensure one GUI process per logged-in user. A second launch asks the first
@@ -65,6 +73,21 @@ pub fn ensure_single_instance(background: bool) -> Result<bool, String> {
                                         (true, "activate") => BACKGROUND_ACTIVATE_REQUESTED.store(true, Ordering::Release),
                                         (true, "quit") => BACKGROUND_QUIT_REQUESTED.store(true, Ordering::Release),
                                         (true, "refresh-tray") => BACKGROUND_TRAY_MENU_REFRESH_REQUESTED.store(true, Ordering::Release),
+                                        (true, command) if command.starts_with("apply-tray-preset:") => {
+                                            let response = parse_tray_preset_request(&command[18..])
+                                                .map(BackgroundTrayAction::Preset)
+                                                .ok_or("invalid-request")
+                                                .and_then(queue_background_tray_action);
+                                            let _ = writeln!(stream, "{}", response.unwrap_or_else(|error| error));
+                                        }
+                                        (true, command) if command.starts_with("apply-tray-performance:") => {
+                                            let response = command[23..]
+                                                .parse::<u8>()
+                                                .map(BackgroundTrayAction::Performance)
+                                                .map_err(|_| "invalid-request")
+                                                .and_then(queue_background_tray_action);
+                                            let _ = writeln!(stream, "{}", response.unwrap_or_else(|error| error));
+                                        }
                                         (false, "activate") => ACTIVATE_REQUESTED.store(true, Ordering::Release),
                                         (false, command) if command.starts_with("navigate:") => {
                                             if let Some(page) = crate::app::Page::from_route_key(&command[9..]) {
@@ -231,20 +254,11 @@ pub fn navigate_or_launch_page(page: crate::app::Page) -> Result<(), String> {
 
 pub(crate) fn apply_tray_preset(request: TrayPresetRequest) -> Result<(), String> {
     let encoded = encode_tray_preset_request(&request);
-    if connect_and_send(false, &format!("tray-preset:{encoded}")).is_ok() {
-        return Ok(());
-    }
-    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    std::process::Command::new(executable)
-        .arg("--window")
-        .arg("--page=presets")
-        .arg(format!("--tray-preset={encoded}"))
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| format!("Could not apply the selected tray preset: {error}"))
+    send_background_tray_action(&format!("apply-tray-preset:{encoded}"))
+}
+
+pub(crate) fn apply_tray_performance(mode: u8) -> Result<(), String> {
+    send_background_tray_action(&format!("apply-tray-performance:{mode}"))
 }
 
 pub(crate) fn requested_tray_preset() -> Option<TrayPresetRequest> {
@@ -260,6 +274,49 @@ pub(crate) fn take_tray_preset_request() -> Option<TrayPresetRequest> {
         .lock()
         .ok()
         .and_then(|mut pending| pending.take())
+}
+
+pub(crate) fn take_background_tray_actions() -> Vec<BackgroundTrayAction> {
+    BACKGROUND_TRAY_ACTIONS
+        .lock()
+        .map(|mut pending| std::mem::take(&mut *pending))
+        .unwrap_or_default()
+}
+
+fn queue_background_tray_action(
+    action: BackgroundTrayAction,
+) -> Result<&'static str, &'static str> {
+    let mut pending = BACKGROUND_TRAY_ACTIONS
+        .lock()
+        .map_err(|_| "service-unavailable")?;
+    if pending.len() >= MAX_PENDING_TRAY_ACTIONS {
+        return Err("queue-full");
+    }
+    pending.push(action);
+    Ok("queued")
+}
+
+fn send_background_tray_action(command: &str) -> Result<(), String> {
+    let mut stream = UnixStream::connect(socket_path(true).map_err(|error| error.to_string())?)
+        .map_err(|error| format!("The tray background service is unavailable: {error}"))?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .map_err(|error| error.to_string())?;
+    stream
+        .write_all(format!("{command}\n").as_bytes())
+        .map_err(|error| error.to_string())?;
+    stream
+        .shutdown(Shutdown::Write)
+        .map_err(|error| error.to_string())?;
+
+    let mut response = String::new();
+    std::io::Read::read_to_string(&mut stream, &mut response)
+        .map_err(|error| format!("Could not queue the tray action: {error}"))?;
+    match response.trim() {
+        "queued" => Ok(()),
+        "queue-full" => Err("The tray service is busy; try again in a moment.".to_owned()),
+        _ => Err("The tray service rejected the requested change.".to_owned()),
+    }
 }
 
 fn encode_tray_preset_request(request: &TrayPresetRequest) -> String {
@@ -379,7 +436,9 @@ fn socket_path(background: bool) -> Result<PathBuf, String> {
 fn connect_and_send(background: bool, command: &str) -> Result<(), String> {
     let path = socket_path(background)?;
     let mut stream = UnixStream::connect(path).map_err(|error| error.to_string())?;
-    stream.write_all(format!("{command}\n").as_bytes()).map_err(|error| error.to_string())
+    stream
+        .write_all(format!("{command}\n").as_bytes())
+        .map_err(|error| error.to_string())
 }
 
 fn background_service_protocol() -> Option<String> {

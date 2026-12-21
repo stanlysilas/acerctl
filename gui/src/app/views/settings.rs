@@ -419,10 +419,41 @@ impl ControlCenter {
             .spacing(9),
         );
 
-        column![background, cpu_temperature, gpu_temperature, updates,]
-            .spacing(14)
-            .width(Fill)
-            .into()
+        let tray_switches = panel(
+            column![
+                row![
+                    components::section_title("Tray switches"),
+                    iced::widget::Space::new().width(Fill),
+                    components::compact_action_button(
+                        "Test",
+                        Some(Message::TestNotification(Kind::TraySwitchResults)),
+                    ),
+                ]
+                .width(Fill)
+                .align_y(Alignment::Center),
+                checkbox(self.notification_preferences.tray_switch_results)
+                    .label("Notify when a tray preset or performance mode is switched")
+                    .style(components::primary_checkbox_style)
+                    .on_toggle(|enabled| {
+                        Message::SetNotificationEnabled(Kind::TraySwitchResults, enabled)
+                    }),
+                components::section_hint(
+                    "Reports whether a preset or performance mode selected from the tray was applied successfully."
+                ),
+            ]
+            .spacing(9),
+        );
+
+        column![
+            background,
+            cpu_temperature,
+            gpu_temperature,
+            tray_switches,
+            updates,
+        ]
+        .spacing(14)
+        .width(Fill)
+        .into()
     }
 }
 

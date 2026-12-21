@@ -25,8 +25,11 @@ available on the current device; the daemon and firmware checks still apply.
 
 Use **Tray preset menu** to choose whether the system tray's **Presets**
 submenu lists saved presets or AcerCtl's ready-to-use presets. Choosing one in
-the tray applies it immediately through the same capability checks used by the
-Presets page. **Manage presets…** opens this page.
+the tray applies it immediately in the background through the same capability
+checks used by the Presets page; it does not open the main window. Supported
+performance modes also have a tray submenu for direct switching. The
+**Notifications** settings category can enable or disable success and failure
+notifications for both tray actions. **Manage presets…** opens this page.
 
 ## Ready-to-use presets
 

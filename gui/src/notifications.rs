@@ -1,6 +1,6 @@
 use std::path::PathBuf;
-use std::sync::mpsc;
 use std::sync::Mutex;
+use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,7 @@ pub(crate) struct Preferences {
     pub(crate) gpu_temperature: bool,
     pub(crate) gpu_threshold_c: u8,
     pub(crate) updates: bool,
+    pub(crate) tray_switch_results: bool,
 }
 
 impl Default for Preferences {
@@ -39,6 +40,7 @@ impl Default for Preferences {
             gpu_temperature: true,
             gpu_threshold_c: 90,
             updates: true,
+            tray_switch_results: true,
         }
     }
 }
@@ -55,6 +57,7 @@ impl Preferences {
             || self.cpu_temperature
             || self.gpu_temperature
             || self.updates
+            || self.tray_switch_results
     }
 
     pub(crate) fn is_enabled(&self, kind: Kind) -> bool {
@@ -63,6 +66,7 @@ impl Preferences {
             Kind::CpuTemperature => self.cpu_temperature,
             Kind::GpuTemperature => self.gpu_temperature,
             Kind::Updates => self.updates,
+            Kind::TraySwitchResults => self.tray_switch_results,
         }
     }
 
@@ -72,6 +76,7 @@ impl Preferences {
             Kind::CpuTemperature => self.cpu_temperature = enabled,
             Kind::GpuTemperature => self.gpu_temperature = enabled,
             Kind::Updates => self.updates = enabled,
+            Kind::TraySwitchResults => self.tray_switch_results = enabled,
         }
     }
 }
@@ -82,6 +87,7 @@ pub(crate) enum Kind {
     CpuTemperature,
     GpuTemperature,
     Updates,
+    TraySwitchResults,
 }
 
 impl Kind {
@@ -91,6 +97,7 @@ impl Kind {
             Self::CpuTemperature => "Processor temperature",
             Self::GpuTemperature => "Graphics processor temperature",
             Self::Updates => "software update",
+            Self::TraySwitchResults => "tray switch result",
         }
     }
 }
@@ -119,6 +126,10 @@ pub(crate) fn send_test(kind: Kind) -> Result<(), String> {
         Kind::Updates => (
             "AcerCtl update alert test".to_owned(),
             "This is a test. Update alerts are sent when a new release is found.".to_owned(),
+        ),
+        Kind::TraySwitchResults => (
+            "AcerCtl tray switch test".to_owned(),
+            "This is a test of preset and performance mode switch notifications.".to_owned(),
         ),
     };
     notify_with_timeout(&summary, &body, TEST_NOTIFICATION_TIMEOUT_MS)
@@ -150,14 +161,35 @@ pub(crate) fn notify(summary: &str, body: &str) -> Result<(), String> {
     notify_with_timeout(summary, body, NOTIFICATION_TIMEOUT_MS)
 }
 
+pub(crate) fn notify_tray_switch_result(category: &str, selection: &str, error: Option<&str>) {
+    if !load_preferences().tray_switch_results {
+        return;
+    }
+
+    let (summary, body) = match error {
+        Some(error) => (
+            format!("{category} switch failed"),
+            format!("Could not apply ‘{selection}’: {error}"),
+        ),
+        None => (
+            format!("{category} switched"),
+            format!("‘{selection}’ was applied successfully."),
+        ),
+    };
+    if let Err(error) = notify(&summary, &body) {
+        log::warn!("Could not send the tray switch notification: {error}");
+    }
+}
+
 fn notify_with_timeout(summary: &str, body: &str, timeout_ms: i32) -> Result<(), String> {
     let mut cached = NOTIFICATION_CONNECTION
         .lock()
         .map_err(|_| "The desktop notification connection is unavailable.".to_owned())?;
     if cached.is_none() {
-        *cached = Some(Connection::session().map_err(|error| {
-            format!("Could not connect to the desktop session bus: {error}")
-        })?);
+        *cached =
+            Some(Connection::session().map_err(|error| {
+                format!("Could not connect to the desktop session bus: {error}")
+            })?);
     }
 
     let actions: Vec<String> = Vec::new();
@@ -169,7 +201,9 @@ fn notify_with_timeout(summary: &str, body: &str, timeout_ms: i32) -> Result<(),
     );
 
     let result = (|| {
-        let connection = cached.as_ref().expect("notification connection initialized");
+        let connection = cached
+            .as_ref()
+            .expect("notification connection initialized");
         let response = connection.call_method(
             Some("org.freedesktop.Notifications"),
             "/org/freedesktop/Notifications",
@@ -247,13 +281,14 @@ impl Monitor {
 
     fn check_temperatures(&mut self, preferences: &Preferences) {
         let daemon = libacercontrol::dbus::AcerControlDBus::new().ok();
-        let read = |from_daemon: fn(&libacercontrol::dbus::AcerControlDBus) -> Result<i32, String>,
-                    from_library: fn() -> Result<i32, String>| {
-            daemon
-                .as_ref()
-                .and_then(|bus| from_daemon(bus).ok())
-                .or_else(|| from_library().ok())
-        };
+        let read =
+            |from_daemon: fn(&libacercontrol::dbus::AcerControlDBus) -> Result<i32, String>,
+             from_library: fn() -> Result<i32, String>| {
+                daemon
+                    .as_ref()
+                    .and_then(|bus| from_daemon(bus).ok())
+                    .or_else(|| from_library().ok())
+            };
         let cpu = read(
             libacercontrol::dbus::AcerControlDBus::cpu_temperature,
             libacercontrol::telemetry::cpu_temperature,

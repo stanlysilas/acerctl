@@ -28,9 +28,7 @@ impl ControlCenter {
         };
         let persistence = panel(
             column![
-                text("Restore at login")
-                    .size(14)
-                    .style(theme::text_style),
+                text("Restore at login").size(14).style(theme::text_style),
                 checkbox(self.persist_system_controls)
                     .label(if self.hardware_capabilities.system_switches {
                         "Keep these system controls across reboots"
@@ -40,8 +38,8 @@ impl ControlCenter {
                     .style(components::primary_checkbox_style)
                     .on_toggle(Message::PersistSystemControlsChanged),
                 text(persistence_hint)
-                .size(12)
-                .style(theme::muted_text_style),
+                    .size(12)
+                    .style(theme::muted_text_style),
             ]
             .spacing(9),
         );
@@ -103,9 +101,6 @@ impl ControlCenter {
             content = content.push(panel(entry));
         }
 
-        column![persistence, content]
-            .spacing(14)
-            .width(Fill)
-            .into()
+        column![persistence, content].spacing(14).width(Fill).into()
     }
 }

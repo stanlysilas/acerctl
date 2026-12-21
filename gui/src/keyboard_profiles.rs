@@ -161,5 +161,4 @@ mod tests {
         let profiles = [sample_profile("Evening"), sample_profile("evening")];
         assert!(LightingProfile::validate_all(&profiles).is_err());
     }
-
 }

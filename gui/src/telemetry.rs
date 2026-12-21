@@ -38,7 +38,9 @@ pub fn load_or_create_install_id() -> Result<String, String> {
 pub fn is_registered(id_hash: &str) -> bool {
     data_directory()
         .ok()
-        .and_then(|directory| std::fs::read_to_string(directory.join("acerctl/installation-registered")).ok())
+        .and_then(|directory| {
+            std::fs::read_to_string(directory.join("acerctl/installation-registered")).ok()
+        })
         .is_some_and(|registered_hash| registered_hash.trim() == id_hash)
 }
 
@@ -55,7 +57,9 @@ pub fn register(id_hash: &str) -> Result<(), String> {
     let body = response
         .into_body()
         .read_json::<RegistrationResponse>()
-        .map_err(|error| format!("The installation counter returned an invalid response: {error}"))?;
+        .map_err(|error| {
+            format!("The installation counter returned an invalid response: {error}")
+        })?;
     if !body.registered {
         return Err("The installation counter did not confirm registration.".to_owned());
     }

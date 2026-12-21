@@ -33,8 +33,8 @@ interface is verified.
 
 FlexiCharger is also disabled for the experimental Acer WMI backend. The
 separate battery health mode described above may still be available if a kernel
-driver explicitly advertises it; AcerCtl does not write Linuwu-Sense calibration
-or other battery attributes.
+driver explicitly advertises it; AcerCtl does not write unrecognized battery
+calibration or other power-supply attributes.
 
 FlexiCharger sets when charging should start and stop. The page first reads the
 firmware's current mode and available percentages. Enable **Use custom charging

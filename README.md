@@ -91,30 +91,24 @@ documented hardware checks.
 | --- | --- | --- |
 | **Acer ALG family**, including **AL15G-52** and **AL15G-53** | **Supported** | The project supports the whole ALG family; AL15G-52 is verified. Firmware Automatic/Max response and fan RPM were checked on AL15G-53 BIOS 1.07.01TACI1. Performance writes use the same allow-listed profile path for AL15G-52/-53 on that BIOS; the contributor tested the mapping on AL15G-53. |
 | **Aspire 7 A715-79G** | **Experimental** | This is a separate Aspire model path, not an ALG model. AcerCtl has no hardware test for it. Startup requests Automatic and disables fan controls if that request fails. ALG-specific performance profiles and camera/touchpad EC switches are disabled; a recognized kernel platform profile may be available if the running kernel exposes one. |
-| **Nitro and Predator** with a matching Linuwu-Sense group | **Experimental** | Optional firmware Automatic/Max, four-zone RGB (one color across zones), hwmon telemetry, and kernel platform profiles when exposed. No specific model has been hardware-verified by this project; Linuwu-Sense is installed separately. |
+| **Nitro and Predator** | **Interface-detected only** | Read-only hwmon telemetry and recognized kernel platform profiles may appear when exposed. AcerCtl does not currently provide model-specific fan or keyboard-lighting controls for these families, and no specific model has been hardware-verified by this project. |
 | **Other Acer laptops**, including other Aspire, Swift, and TravelMate models | **Interface-detected only** | Read-only hwmon telemetry, a user-controlled battery health mode, or a recognized kernel performance profile may appear when the kernel exposes those interfaces. This is not model-wide fan, RGB, or firmware-control support. |
 
 The Aspire 7 A715-79G is a separate Acer product from the ALG family. Its
 experimental support path does not change or limit ALG-family support.
 
-Nitro/Predator controls require the separately installed
-[Linuwu-Sense kernel module](https://github.com/0x7375646F/Linuwu-Sense) and its
-matching model-specific sysfs attributes. AcerCtl does not install, load, or
-configure it. Linuwu-Sense's installer blacklists the in-kernel `acer_wmi`
-module, while AcerCtl's package loads `acer_wmi` at boot and includes it in
-the initramfs; those configurations can conflict. AcerCtl leaves module and
-initramfs configuration unchanged. Confirm the required interface and resolve
-the module conflict before expecting these controls to work.
+AcerCtl does not depend on or use a third-party Acer control module. Its
+model-specific controls use AcerCtl's own driver stack; generic telemetry,
+battery health, and performance profiles use standard Linux interfaces when
+the kernel exposes a recognized provider. Nitro and Predator fan and keyboard
+lighting controls are not currently implemented in AcerCtl, so installing an
+additional module is not required or used to enable them.
 
 ## Safety and hardware safeguards
 
 - **Model and feature gates:** the daemon selects a backend from Acer DMI data
   and the required kernel interfaces. The GUI hides unsupported controls, and
   the daemon checks the capability again before writes.
-- **Nitro/Predator fans:** only explicit Automatic (0,0) and Max (100,100)
-  requests are sent through Linuwu-Sense. AcerCtl checks the reported state
-  after a write; an intermediate or unreadable state stays read-only. It does
-  not change or restore fan mode during daemon startup.
 - **Aspire 7 A715-79G:** this experimental path requests firmware Automatic at
   startup; if that request fails, fan controls are disabled. Software curves
   are not enabled for this model.
@@ -482,9 +476,8 @@ daemon detects the laptop and available kernel interfaces, then selects a
 model backend that advertises only the controls it can use. Backend-managed
 hardware requests go through the C library and AcerCtl DKMS interface where
 required, or Linux `hwmon` and battery power-supply interfaces. The GUI uses
-direct kernel paths for a few system controls, including `rfkill`. Nitro and
-Predator support can also use the separately installed Linuwu-Sense sysfs
-interface.
+direct kernel paths for a few system controls, including `rfkill`. AcerCtl
+does not require an external Acer control module.
 
 ```mermaid
 flowchart LR
@@ -494,14 +487,13 @@ flowchart LR
     Detect --> Backend["Model-specific backend<br/>capability gates"]
     Backend --> Native["C hardware library +<br/>AcerCtl DKMS interface"]
     Backend --> Kernel["Linux acer_wmi / hwmon /<br/>battery power-supply"]
-    Backend --> Optional["Optional Linuwu-Sense<br/>Nitro/Predator sysfs"]
     Daemon --> State["Local daemon state<br/>and fan watchdog"]
 ```
 
 This separation keeps device-specific writes in the backend while the GUI
-shows only advertised features. The `acer_wmi` driver, AcerCtl's own
-`acer_acpi` / DKMS interface, and Linuwu-Sense are separate components; they
-are not interchangeable firmware APIs.
+shows only advertised features. AcerCtl's project `acer_wmi` protocol adapter
+and Linux's in-kernel `acer_wmi` driver are separate components; the project
+does not load or depend on an external Acer control module.
 
 ## Project Structure
 
@@ -522,8 +514,9 @@ telemetry-worker/   Public installation-count service
 It provides selected Linux laptop controls—such as firmware fan modes,
 keyboard lighting, telemetry, and battery health—when a model exposes a
 supported interface. It does not promise feature parity with NitroSense or
-PredatorSense. Nitro and Predator support is experimental and currently
-requires the separately installed Linuwu-Sense kernel module.
+PredatorSense. Nitro and Predator models may expose standard kernel telemetry
+or performance profiles, but AcerCtl does not currently implement their
+model-specific fan or keyboard-lighting controls.
 
 ### Does AcerCtl support every Acer Aspire, Nitro, Predator, or Swift laptop?
 

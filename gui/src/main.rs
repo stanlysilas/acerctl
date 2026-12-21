@@ -16,6 +16,7 @@ mod system_controls;
 mod notifications;
 mod maintainers;
 mod tray;
+mod tray_actions;
 mod battery;
 mod hotkey;
 

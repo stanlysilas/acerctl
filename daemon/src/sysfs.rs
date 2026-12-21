@@ -2,9 +2,11 @@ use std::fs;
 
 use crate::backend::{HardwareBackend, HardwareCapabilities};
 
-const BRIGHTNESS: &str = "/sys/class/leds/rgb:kbd_backlight/brightness";
+const BRIGHTNESS: &str =
+    "/sys/class/leds/rgb:kbd_backlight/brightness";
 
-const MULTI_INTENSITY: &str = "/sys/class/leds/rgb:kbd_backlight/multi_intensity";
+const MULTI_INTENSITY: &str =
+    "/sys/class/leds/rgb:kbd_backlight/multi_intensity";
 
 pub struct SysfsBackend;
 
@@ -33,17 +35,23 @@ impl HardwareBackend for SysfsBackend {
     }
 
     fn get_keyboard_brightness(&self) -> Result<u8, String> {
-        let value = fs::read_to_string(BRIGHTNESS).map_err(|e| e.to_string())?;
+        let value = fs::read_to_string(BRIGHTNESS)
+            .map_err(|e| e.to_string())?;
 
-        value.trim().parse::<u8>().map_err(|e| e.to_string())
+        value
+            .trim()
+            .parse::<u8>()
+            .map_err(|e| e.to_string())
     }
 
     fn set_keyboard_brightness(&self, value: u8) -> Result<(), String> {
-        fs::write(BRIGHTNESS, value.to_string()).map_err(|e| e.to_string())
+        fs::write(BRIGHTNESS, value.to_string())
+            .map_err(|e| e.to_string())
     }
 
     fn get_keyboard_color(&self) -> Result<(u8, u8, u8), String> {
-        let text = fs::read_to_string(MULTI_INTENSITY).map_err(|e| e.to_string())?;
+        let text = fs::read_to_string(MULTI_INTENSITY)
+            .map_err(|e| e.to_string())?;
 
         let values: Vec<u8> = text
             .split_whitespace()
@@ -57,8 +65,17 @@ impl HardwareBackend for SysfsBackend {
         Ok((values[0], values[1], values[2]))
     }
 
-    fn set_keyboard_color(&self, r: u8, g: u8, b: u8) -> Result<(), String> {
-        fs::write(MULTI_INTENSITY, format!("{} {} {}", r, g, b)).map_err(|e| e.to_string())
+    fn set_keyboard_color(
+        &self,
+        r: u8,
+        g: u8,
+        b: u8,
+    ) -> Result<(), String> {
+        fs::write(
+            MULTI_INTENSITY,
+            format!("{} {} {}", r, g, b),
+        )
+        .map_err(|e| e.to_string())
     }
 
     fn get_cpu_temperature(&self) -> Result<i32, String> {

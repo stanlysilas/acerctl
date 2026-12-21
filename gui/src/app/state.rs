@@ -85,13 +85,14 @@ impl Default for DashboardSample {
 impl DashboardSample {
     pub(super) fn read() -> Self {
         let daemon = libacercontrol::dbus::AcerControlDBus::new().ok();
-        let read = |from_daemon: fn(&libacercontrol::dbus::AcerControlDBus) -> Result<i32, String>,
-                    from_library: fn() -> Result<i32, String>| {
-            daemon
-                .as_ref()
-                .and_then(|bus| from_daemon(bus).ok())
-                .or_else(|| from_library().ok())
-        };
+        let read =
+            |from_daemon: fn(&libacercontrol::dbus::AcerControlDBus) -> Result<i32, String>,
+             from_library: fn() -> Result<i32, String>| {
+                daemon
+                    .as_ref()
+                    .and_then(|bus| from_daemon(bus).ok())
+                    .or_else(|| from_library().ok())
+            };
 
         Self {
             sampled_at: Instant::now(),

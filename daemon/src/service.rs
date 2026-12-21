@@ -54,7 +54,9 @@ impl AcerService {
         self.keyboard_remap.stop();
     }
 
-    pub fn get_keyboard_brightness(&self) -> Result<u8, String> {
+    pub fn get_keyboard_brightness(
+        &self,
+    ) -> Result<u8, String> {
         self.backend.get_keyboard_brightness()
     }
 
@@ -62,15 +64,23 @@ impl AcerService {
         self.backend.get_current_keyboard_brightness()
     }
 
-    pub fn set_keyboard_brightness(&self, value: u8) -> Result<(), String> {
+    pub fn set_keyboard_brightness(
+        &self,
+        value: u8,
+    ) -> Result<(), String> {
         self.backend.set_keyboard_brightness(value)
     }
 
-    pub fn set_keyboard_brightness_transient(&self, value: u8) -> Result<(), String> {
+    pub fn set_keyboard_brightness_transient(
+        &self,
+        value: u8,
+    ) -> Result<(), String> {
         self.backend.set_keyboard_brightness_transient(value)
     }
 
-    pub fn get_keyboard_color(&self) -> Result<(u8, u8, u8), String> {
+    pub fn get_keyboard_color(
+        &self,
+    ) -> Result<(u8, u8, u8), String> {
         self.backend.get_keyboard_color()
     }
 
@@ -127,7 +137,12 @@ impl AcerService {
         self.backend.get_gpu_fan_rpm()
     }
 
-    pub fn set_keyboard_color(&self, r: u8, g: u8, b: u8) -> Result<(), String> {
+    pub fn set_keyboard_color(
+        &self,
+        r: u8,
+        g: u8,
+        b: u8,
+    ) -> Result<(), String> {
         self.backend.set_keyboard_color(r, g, b)
     }
 

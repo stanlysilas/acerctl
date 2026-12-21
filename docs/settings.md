@@ -41,14 +41,12 @@ Presets, Cooling, Keyboard lighting, System controls, Battery, or Settings
 directly. The **Presets** item opens a submenu with quick-apply entries from
 the list selected on the Presets page. Choose **Saved presets** to show the
 user's presets or **Ready-to-use presets** to show AcerCtl's starter presets;
-**Manage presets…** opens the full page. Changing this choice refreshes the
-tray submenu while AcerCtl is running. Applying a tray preset uses the same
-hardware capability checks as applying it in the app. The **Performance**
-shortcut appears only when AcerCtl reports a supported mode, options, and a
-valid current profile for the device. The tray icon and menu icons use
-monochrome artwork, regardless of the selected app icon. **Open AcerCtl**
-focuses an existing window or opens one, and **Quit** stops the background
-service.
+**Manage presets…** opens the full page. Selecting a preset applies it in the
+background without opening the app window. The **Performance** submenu appears
+only when AcerCtl reports supported modes and a valid current profile; choosing
+a mode also applies it in the background. Both use the existing hardware and
+firmware checks. **Open AcerCtl** focuses an existing window or opens one, and
+**Quit** stops the background service.
 
 ## Appearance
 
@@ -61,7 +59,9 @@ selection is currently hidden.
 ## Notifications
 
 Enable or disable alerts for background failures, processor temperature,
-graphics processor temperature, and new software releases. Each card has a
+graphics processor temperature, tray preset/performance switch results, and new
+software releases. The tray switch category controls both success and failure
+notifications for changes selected in the system tray. Each card has a
 **Test** button. Temperature thresholds can be set from 70°C to 105°C; an alert
 fires at the threshold and rearms after the reading cools by 5°C. Background
 failure alerts suppress repeated copies of the same failure.

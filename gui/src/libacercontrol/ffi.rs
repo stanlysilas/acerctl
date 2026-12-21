@@ -25,36 +25,19 @@ unsafe extern "C" {
 
     pub fn acercontrol_version() -> *const c_char;
 
-    pub fn acer_driver_version(
-        ctx: *mut AcerContext,
-        buffer: *mut c_char,
-        len: usize,
-    ) -> c_int;
+    pub fn acer_driver_version(ctx: *mut AcerContext, buffer: *mut c_char, len: usize) -> c_int;
 
-    pub fn acer_driver_hardware_check(
-        ctx: *mut AcerContext,
-        supported: *mut c_int,
-    ) -> c_int;
+    pub fn acer_driver_hardware_check(ctx: *mut AcerContext, supported: *mut c_int) -> c_int;
 
-    pub fn acer_driver_interface(
-        ctx: *mut AcerContext,
-        buffer: *mut c_char,
-        len: usize,
-    ) -> c_int;
+    pub fn acer_driver_interface(ctx: *mut AcerContext, buffer: *mut c_char, len: usize) -> c_int;
 
     pub fn acer_driver_abi_major() -> c_int;
 
     pub fn acer_driver_abi_minor() -> c_int;
 
-    pub fn acer_cpu_fan_rpm(
-        ctx: *mut AcerContext,
-        rpm: *mut c_int,
-    ) -> c_int;
+    pub fn acer_cpu_fan_rpm(ctx: *mut AcerContext, rpm: *mut c_int) -> c_int;
 
-    pub fn acer_gpu_fan_rpm(
-        ctx: *mut AcerContext,
-        rpm: *mut c_int,
-    ) -> c_int;
+    pub fn acer_gpu_fan_rpm(ctx: *mut AcerContext, rpm: *mut c_int) -> c_int;
 
     // pub fn acer_system_fan_rpm(
     //     ctx: *mut AcerContext,
@@ -66,13 +49,7 @@ unsafe extern "C" {
     //     info: *mut AcerHardwareInfo,
     // ) -> c_int;
 
-    pub fn acer_cpu_temperature(
-        ctx: *mut AcerContext,
-        temperature: *mut c_int,
-    ) -> c_int;
+    pub fn acer_cpu_temperature(ctx: *mut AcerContext, temperature: *mut c_int) -> c_int;
 
-    pub fn acer_gpu_temperature(
-        ctx: *mut AcerContext,
-        temperature: *mut c_int,
-    ) -> c_int;
+    pub fn acer_gpu_temperature(ctx: *mut AcerContext, temperature: *mut c_int) -> c_int;
 }

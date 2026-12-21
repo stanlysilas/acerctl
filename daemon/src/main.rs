@@ -18,8 +18,8 @@ use anyhow::{bail, Result};
 use backend::HardwareBackend;
 use dbus::AcerControlDBus;
 use hardware::HardwarePlatform;
-use models::alg_family::AlgFamilyBackend;
 use models::acer_wmi::AcerWmiBackend;
+use models::alg_family::AlgFamilyBackend;
 use service::AcerService;
 use zbus::connection::Builder;
 
@@ -73,7 +73,6 @@ async fn main() -> Result<()> {
         HardwarePlatform::AcerWmi => {
             let backend = Arc::new(
                 AcerWmiBackend::new(
-                    hardware.interface_path.clone(),
                     hardware.acer_hwmon_path.clone(),
                     hardware.battery_health_control.clone(),
                 )

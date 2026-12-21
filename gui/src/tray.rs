@@ -24,7 +24,7 @@ const TRAY_STARTUP_GRACE: Duration = Duration::from_secs(20);
 
 #[derive(Debug)]
 struct ControlCenterTray {
-    performance_modes_supported: bool,
+    performance_modes: Vec<(u8, String)>,
 }
 
 impl Tray for ControlCenterTray {
@@ -124,12 +124,16 @@ impl Tray for ControlCenterTray {
         ] {
             items.push(page_menu_item(label, page, icon_name));
         }
-        if self.performance_modes_supported {
-            items.push(page_menu_item(
-                "Performance",
-                Page::Performance,
-                "chart-line-symbolic",
-            ));
+        if !self.performance_modes.is_empty() {
+            items.push(
+                SubMenu {
+                    label: "Performance".to_owned(),
+                    icon_name: "chart-line-symbolic".to_owned(),
+                    submenu: performance_menu_items(&self.performance_modes),
+                    ..Default::default()
+                }
+                .into(),
+            );
         }
 
         items.extend([
@@ -243,6 +247,11 @@ fn tray_preset_menu_item(
         activate: Box::new(move |_| {
             if let Err(error) = instance::apply_tray_preset(request.clone()) {
                 log::warn!("Could not apply the selected preset from the tray: {error}");
+                let label = match &request {
+                    instance::TrayPresetRequest::Saved(name) => name.clone(),
+                    instance::TrayPresetRequest::BuiltIn(preset) => preset.to_string(),
+                };
+                crate::notifications::notify_tray_switch_result("Preset", &label, Some(&error));
             }
         }),
         ..Default::default()
@@ -250,22 +259,57 @@ fn tray_preset_menu_item(
     .into()
 }
 
+fn performance_menu_items(modes: &[(u8, String)]) -> Vec<MenuItem<ControlCenterTray>> {
+    use ksni::menu::StandardItem;
+
+    let mut items = modes
+        .iter()
+        .map(|(mode, label)| {
+            let mode = *mode;
+            let label = label.clone();
+            StandardItem {
+                label: label.clone(),
+                icon_name: "preferences-system-performance-symbolic".to_owned(),
+                activate: Box::new(move |_| {
+                    if let Err(error) = instance::apply_tray_performance(mode) {
+                        log::warn!(
+                            "Could not queue performance mode ‘{label}’ from the tray: {error}"
+                        );
+                        crate::notifications::notify_tray_switch_result(
+                            "Performance mode",
+                            &label,
+                            Some(&error),
+                        );
+                    }
+                }),
+                ..Default::default()
+            }
+            .into()
+        })
+        .collect::<Vec<_>>();
+    items.push(MenuItem::Separator);
+    items.push(page_menu_item(
+        "Open Performance…",
+        Page::Performance,
+        "chart-line-symbolic",
+    ));
+    items
+}
+
 pub struct TrayController {
     _handle: Handle<ControlCenterTray>,
 }
 
 impl TrayController {
-    pub fn start(performance_modes_supported: bool) -> Result<Self, String> {
+    pub fn start(performance_modes: Vec<(u8, String)>) -> Result<Self, String> {
         WATCHER_STATE.store(WATCHER_UNKNOWN, Ordering::Release);
         // The background service can start before the desktop publishes
         // its standard StatusNotifierWatcher. Let ksni register when the
         // watcher appears instead of reporting this startup race.
-        let handle = ControlCenterTray {
-            performance_modes_supported,
-        }
-        .assume_sni_available(true)
-        .spawn()
-        .map_err(|error| format!("Could not create system tray icon: {error}"))?;
+        let handle = ControlCenterTray { performance_modes }
+            .assume_sni_available(true)
+            .spawn()
+            .map_err(|error| format!("Could not create system tray icon: {error}"))?;
         let _ = WATCHER_STATE.compare_exchange(
             WATCHER_UNKNOWN,
             WATCHER_ONLINE,
@@ -276,10 +320,10 @@ impl TrayController {
     }
 
     fn refresh(&self) {
-        let supported = performance_modes_supported();
+        let performance_modes = crate::tray_actions::available_performance_modes();
         let _ = self
             ._handle
-            .update(|tray| tray.performance_modes_supported = supported);
+            .update(|tray| tray.performance_modes = performance_modes);
     }
 }
 
@@ -374,6 +418,23 @@ pub fn run_background_service() -> Result<(), String> {
     let mut no_background_requirements_since: Option<Instant> = None;
 
     loop {
+        for action in instance::take_background_tray_actions() {
+            let (category, selection, result) =
+                crate::tray_actions::apply(action, &mut effects, idle.as_ref());
+            match &result {
+                Ok(()) => log::info!("Tray {category} ‘{selection}’ applied successfully"),
+                Err(error) => log::warn!("Could not apply tray {category} ‘{selection}’: {error}"),
+            }
+            crate::notifications::notify_tray_switch_result(
+                &category,
+                &selection,
+                result.as_ref().err().map(String::as_str),
+            );
+            if let Some(controller) = tray.as_ref() {
+                controller.refresh();
+            }
+        }
+
         if instance::take_background_tray_menu_refresh_request()
             && let Some(controller) = tray.as_ref()
         {
@@ -433,12 +494,11 @@ pub fn run_background_service() -> Result<(), String> {
 
         if should_show_tray() {
             if tray.is_none() {
-                match TrayController::start(performance_modes_supported()) {
+                match TrayController::start(crate::tray_actions::available_performance_modes()) {
                     Ok(controller) => {
                         tray = Some(controller);
                         tray_failure_notified = false;
-                        tray_unavailable_since =
-                            (!watcher_available()).then(Instant::now);
+                        tray_unavailable_since = (!watcher_available()).then(Instant::now);
                     }
                     Err(error) => {
                         log::warn!("Could not create the system tray icon: {error}");
@@ -464,9 +524,7 @@ pub fn run_background_service() -> Result<(), String> {
                 } else {
                     let unavailable_since =
                         *tray_unavailable_since.get_or_insert_with(Instant::now);
-                    if !tray_failure_notified
-                        && unavailable_since.elapsed() >= TRAY_STARTUP_GRACE
-                    {
+                    if !tray_failure_notified && unavailable_since.elapsed() >= TRAY_STARTUP_GRACE {
                         let message = "The desktop has not provided a system tray host yet.";
                         log::warn!("{message}");
                         crate::notifications::notify_background_failure(
@@ -485,29 +543,31 @@ pub fn run_background_service() -> Result<(), String> {
         }
 
         if has_rgb_keyboard {
-        let effect_settings = keyboard_effect::load_settings();
-        if let Err(error) = effects.tick(effect_settings) {
-            log::warn!("Keyboard effect stopped: {error}");
-            if last_effect_failure.as_deref() != Some(error.as_str()) {
-                crate::notifications::notify_background_failure(
-                    "Keyboard effect stopped",
-                    &error,
-                );
+            let effect_settings = keyboard_effect::load_settings();
+            if let Err(error) = effects.tick(effect_settings) {
+                log::warn!("Keyboard effect stopped: {error}");
+                if last_effect_failure.as_deref() != Some(error.as_str()) {
+                    crate::notifications::notify_background_failure(
+                        "Keyboard effect stopped",
+                        &error,
+                    );
+                }
+                last_effect_failure = Some(error.clone());
+                effects.fail(effect_settings, error.clone());
+                if let Err(save_error) = keyboard_idle::set_login_autostart(
+                    keyboard_idle::load_timeout() > 0
+                        || keyboard_idle::load_minimize_to_tray()
+                        || system_controls::persistent_enabled()
+                        || keyboard_remap::load_settings().enabled
+                        || crate::notifications::load_preferences().any_enabled(),
+                ) {
+                    log::warn!(
+                        "Could not update login startup after the keyboard effect failed: {save_error}"
+                    );
+                }
+            } else {
+                last_effect_failure = None;
             }
-            last_effect_failure = Some(error.clone());
-            effects.fail(effect_settings, error.clone());
-            if let Err(save_error) = keyboard_idle::set_login_autostart(
-                keyboard_idle::load_timeout() > 0
-                    || keyboard_idle::load_minimize_to_tray()
-                    || system_controls::persistent_enabled()
-                    || keyboard_remap::load_settings().enabled
-                    || crate::notifications::load_preferences().any_enabled(),
-            ) {
-                log::warn!("Could not update login startup after the keyboard effect failed: {save_error}");
-            }
-        } else {
-            last_effect_failure = None;
-        }
         }
 
         let timeout = keyboard_idle::load_timeout();
@@ -533,16 +593,16 @@ pub fn run_background_service() -> Result<(), String> {
             if let Ok(bus) = AcerControlDBus::new() {
                 if let Ok(brightness) = bus.current_keyboard_brightness() {
                     let kept_off_after_timeout = idle.is_kept_off_after_timeout();
-                    let manual_brightness_change = brightness != last_brightness
-                        || (kept_off_after_timeout && brightness > 0);
+                    let manual_brightness_change =
+                        brightness != last_brightness || (kept_off_after_timeout && brightness > 0);
                     let timeout_zero = kept_off_after_timeout
                         && brightness == 0
-                        && bus
-                            .keyboard_brightness()
-                            .is_ok_and(|saved| saved > 0);
+                        && bus.keyboard_brightness().is_ok_and(|saved| saved > 0);
                     if manual_brightness_change && !timeout_zero {
                         if let Err(error) = bus.set_keyboard_brightness(brightness) {
-                            log::warn!("Could not save desktop keyboard brightness change: {error}");
+                            log::warn!(
+                                "Could not save desktop keyboard brightness change: {error}"
+                            );
                             if last_brightness_failure.as_deref() != Some(error.as_str()) {
                                 crate::notifications::notify_background_failure(
                                     "Keyboard brightness could not be saved",
@@ -555,7 +615,9 @@ pub fn run_background_service() -> Result<(), String> {
                             idle.set_brightness(brightness);
                             last_brightness = brightness;
                             if let Err(error) = effects.reapply_color() {
-                                log::warn!("Could not reapply the active keyboard effect after a brightness change: {error}");
+                                log::warn!(
+                                    "Could not reapply the active keyboard effect after a brightness change: {error}"
+                                );
                                 crate::notifications::notify_background_failure(
                                     "Keyboard effect could not be restored",
                                     &error,
@@ -583,28 +645,6 @@ fn should_show_tray() -> bool {
         || keyboard_remap::load_settings().enabled
         || keyboard_remap::test_session_active()
         || crate::hotkey::enabled()
-}
-
-fn performance_modes_supported() -> bool {
-    let Ok(bus) = AcerControlDBus::new() else {
-        return false;
-    };
-    if !bus
-        .hardware_capabilities()
-        .is_ok_and(|capabilities| capabilities.performance_modes)
-    {
-        return false;
-    }
-    let Ok(options) = bus.performance_mode_options() else {
-        return false;
-    };
-    let Ok(Some((current_id, _))) = bus.performance_mode_details() else {
-        return false;
-    };
-    !options.is_empty()
-        && options
-            .iter()
-            .any(|(option_id, _)| *option_id == current_id)
 }
 
 fn background_service_required() -> bool {

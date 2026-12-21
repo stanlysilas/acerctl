@@ -33,7 +33,6 @@ flowchart LR
         DEVICE[/dev/acer_io]
         DRIVER[AcerCtl DKMS driver stack]
         SYSFS[Linux sysfs\nhwmon, power_supply, rfkill]
-        SENSE[Optional Linuwu-Sense sysfs]
         FW[Acer firmware / EC]
     end
 
@@ -46,7 +45,6 @@ flowchart LR
     BG --> BUS
     POLICY --> CABI --> DEVICE --> DRIVER --> FW
     POLICY --> SYSFS
-    POLICY --> SENSE --> FW
 ```
 
 The drawing shows the main paths, not every optional desktop integration.
@@ -99,7 +97,7 @@ interface and any unique sensor or battery-control path that passed probing.
 | --- | --- | --- |
 | ALG family | Acer DMI identity and the project `acer_acpi` interface reported by the C library | Existing ALG-family controls, with feature and write validation in the backend. The project supports the whole ALG family; AL15G-52 is verified. The documented live fan RPM check is AL15G-53 BIOS 1.07.01TACI1. |
 | Aspire 7 A715-79G | Separate strict product, board and `acer_acpi` interface identity | Experimental Automatic/Max path. Startup requests Automatic; fan controls are hidden if that request fails. It is not an ALG model. The ALG-specific profile mapping is not used; a recognized kernel platform-profile provider may be exposed independently. |
-| Generic Acer kernel interfaces | Acer vendor DMI plus a unique `acer` hwmon path, supported battery-health path, matching Nitro/Predator Linuwu-Sense path, or Acer-named platform-profile provider | Telemetry is read-only. Battery health requires an explicit user action and readback. Linuwu-Sense fan writes are limited to explicit Automatic/Max and checked by readback. Performance profiles use only the provider's recognized writable choices and are read back after an explicit Apply. |
+| Generic Acer kernel interfaces | Acer vendor DMI plus a unique `acer` hwmon path, supported battery-health path, or Acer-named platform-profile provider | Telemetry is read-only. Battery health requires an explicit user action and readback. Performance profiles use only the provider's recognized writable choices and are read back after an explicit Apply. |
 
 The internal enum name `AcerWmi` labels the generic kernel-interface backend;
 it does not mean that AcerCtl writes the upstream Linux `acer_wmi` fan
@@ -188,11 +186,11 @@ called `acer_wmi` in this project is a project protocol adapter; Linux also
 ships an independent in-kernel module with that name. Treat those as separate
 implementations when tracing module loading or interface ownership.
 
-The shared C library talks to the project's device ABI. Generic sensor and
-battery paths instead use kernel-owned sysfs files. The optional Nitro and
-Predator path reads Linuwu-Sense sysfs attributes. AcerCtl does not install or
-manage Linuwu-Sense; its module-loading prerequisites and conflict with
-`acer_wmi` are described in [Hardware interfaces](hardware-interfaces.md).
+The shared C library talks to the project's device ABI. Generic sensor,
+battery, and platform-profile paths use kernel-owned interfaces. AcerCtl has
+no runtime dependency on a third-party Acer control module. Nitro and Predator
+fan and keyboard-lighting controls remain unavailable until AcerCtl has a
+model-specific implementation with hardware evidence.
 
 ### Packaging: `packaging/`
 
@@ -215,9 +213,8 @@ so they require deliberate cross-checking with supported hardware paths.
   cleanup, and the ALG backend may restore its saved fan mode/curve at startup.
 - The experimental Aspire path requests Automatic at startup and disables its
   fan controls if that request fails.
-- Generic kernel-interface fan controls do not change mode at startup or
-  restore saved mode. Linuwu-Sense writes are limited to Automatic/Max and
-  checked against readback. Native Acer WMI PWM attributes are not written.
+- Generic Acer hwmon telemetry is read-only. Native Acer WMI PWM attributes
+  are not written because the kernel's full-speed value maps to firmware Turbo.
 - Battery health mode requires explicit action and readback. FlexiCharger
   accepts firmware-advertised limits and verifies the result.
 - Performance changes require an explicit Apply action, a currently recognized

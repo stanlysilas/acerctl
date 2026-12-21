@@ -332,9 +332,8 @@ pub(crate) fn history_gpu_color(theme: &Theme, vendor_color: Color) -> Color {
 
 pub(crate) fn accent_foreground(theme: &Theme) -> Color {
     let color = accent(theme);
-    let luminance = 0.2126 * linearize(color.r)
-        + 0.7152 * linearize(color.g)
-        + 0.0722 * linearize(color.b);
+    let luminance =
+        0.2126 * linearize(color.r) + 0.7152 * linearize(color.g) + 0.0722 * linearize(color.b);
     if luminance > 0.179 {
         Color::from_rgb(0.059, 0.059, 0.059)
     } else {

@@ -30,29 +30,15 @@ startup and recovery mode.
 Turbo, Noiseless, and IQST are not shown because the available package and model
 evidence does not establish safe, model-specific firmware command mappings.
 
-**Additional Acer WMI interfaces are experimental.** When the kernel exposes
-an `acer` hwmon device, AcerCtl reads the available temperatures and fan RPM.
-The `acer_wmi` driver also exposes fan mode attributes on some models, but its
-full-speed value maps to firmware Turbo. AcerCtl leaves those attributes
-untouched instead of labeling Turbo as Max. Fan Auto/Max controls for Nitro
-and Predator remain available only through the matching `fan_speed` path from
-the separately installed [Linuwu-Sense module](https://github.com/0x7375646F/Linuwu-Sense).
-Only **Automatic** and **Max** are offered there. AcerCtl does not change fan
-state at daemon startup or restore saved fan settings. An intermediate
-manual percentage stays **External/custom · read-only** until the user
-explicitly chooses Automatic or Max. Software curves, FlexiCharger, and Acer
-camera/touchpad switches remain disabled on this backend. ALG-specific
-firmware profile writes are not used; a kernel `platform_profile` may be
-available independently when the Acer driver exposes one. These controls are
-experimental and need testing on each device.
-
-**Kernel-module prerequisite:** Linuwu-Sense's installer blacklists the
-in-kernel `acer_wmi` module because it conflicts with Linuwu-Sense. AcerCtl's
-package currently loads `acer_wmi` at boot and includes it in the initramfs.
-The two module configurations can conflict, and AcerCtl does not modify either
-configuration. Confirm that Linuwu-Sense is loaded and exposes its matching
-`fan_speed` path before expecting Nitro/Predator fan controls to appear. Kernel
-hwmon telemetry can still be read when the native Acer driver is active.
+**Additional Acer kernel interfaces are experimental.** When the kernel
+exposes an `acer` hwmon device, AcerCtl reads the available temperatures and
+fan RPM. The in-kernel `acer_wmi` driver also exposes fan-mode attributes on
+some models, but its full-speed value maps to firmware Turbo. AcerCtl leaves
+those attributes untouched instead of labeling Turbo as Max. Nitro and
+Predator models may expose read-only telemetry or a standard platform profile,
+but AcerCtl does not currently provide their model-specific fan controls.
+These generic interface paths do not require a third-party Acer control
+module; fan writes remain limited to AcerCtl's own model-specific backends.
 
 ## Custom fan curve
 

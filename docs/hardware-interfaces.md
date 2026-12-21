@@ -15,7 +15,6 @@ firmware supports a feature.
 | `acer-wmi-battery` | Separate WMI battery driver for models with battery health controls. Newer kernels can expose battery temperature and Standard/Long Life through the Linux power-supply interface. | Shows a manual Long Life toggle when both modes are advertised, or when the recognized legacy health-mode attribute is present. |
 | `acer-wireless` | Handles an airplane-mode hotkey on some newer Acer laptops and reports it as a Linux radio-key event. | AcerCtl uses Linux `rfkill` for airplane-mode state; this driver is not a NitroSense fan or RGB interface. |
 | AcerCtl driver stack | The project DKMS modules provide `/dev/acer_io` and Acer ACPI/WMI protocol adapters. The project WMI adapter and Linux's in-kernel `acer_wmi` are separate implementations with the same module name. | The C library uses `/dev/acer_io`; model detection selects the project `acer_acpi` interface where supported. |
-| Linuwu-Sense | Optional third-party kernel module with Nitro/Predator fan and keyboard interfaces on specific models. It conflicts with the in-kernel `acer_wmi` module. | When present, AcerCtl can request firmware Auto/Max and use the exposed four-zone RGB attributes. AcerCtl does not install or manage it. |
 
 The standard Linux hwmon path is normally under `/sys/class/hwmon`, and battery
 charging modes use `/sys/class/power_supply`. These are kernel interfaces;
@@ -35,9 +34,8 @@ universal Max mode.
 - Battery health mode requires Acer DMI vendor information and either the
   standard power-supply `charge_types` interface advertising both Standard
   and Long Life, or a recognized legacy Acer WMI health-mode attribute.
-- Nitro/Predator fan control and RGB require the matching Linuwu-Sense group
-  and attributes. Fan writes are limited to explicit Automatic and Max
-  selections. An intermediate reported fan setting stays read-only.
+- Nitro/Predator fan control and keyboard lighting are not currently
+  implemented. AcerCtl does not read or write third-party module attributes.
 - Performance mode selection can use the kernel's standard `platform_profile`
   interface when its Acer provider publishes recognized choices; AcerCtl does
   not infer support from the laptop family name.
@@ -57,4 +55,3 @@ been checked on real hardware.
 - [Linux Acer WMI battery driver](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/acer-wmi-battery.c)
 - [Linux power-supply sysfs interface](https://github.com/torvalds/linux/blob/master/Documentation/ABI/testing/sysfs-class-power)
 - [Acer Wireless radio-control driver](https://github.com/torvalds/linux/blob/master/drivers/platform/x86/acer-wireless.c)
-- [Linuwu-Sense](https://github.com/0x7375646F/Linuwu-Sense)

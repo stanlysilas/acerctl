@@ -28,11 +28,7 @@ pub struct KeyboardIdleController {
 }
 
 impl KeyboardIdleController {
-    pub fn new(
-        timeout_seconds: u32,
-        brightness: u8,
-        keep_off_after_timeout: bool,
-    ) -> Self {
+    pub fn new(timeout_seconds: u32, brightness: u8, keep_off_after_timeout: bool) -> Self {
         let (sender, receiver) = mpsc::channel();
         let status = Arc::new(Mutex::new("Idle dimming is off".to_owned()));
         let worker_status = Arc::clone(&status);
@@ -117,8 +113,7 @@ pub fn save_timeout(seconds: u32) -> Result<(), String> {
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     let temporary = path.with_extension("tmp");
-    std::fs::write(&temporary, format!("{seconds}\n"))
-        .map_err(|error| error.to_string())?;
+    std::fs::write(&temporary, format!("{seconds}\n")).map_err(|error| error.to_string())?;
     std::fs::rename(temporary, path).map_err(|error| error.to_string())
 }
 
@@ -309,9 +304,13 @@ fn run_worker(
                                 is_idle = false;
                                 idle_confirmations = 0;
                                 if keep_off_latched {
-                                    log::info!("User activity detected; keyboard lighting remains off");
+                                    log::info!(
+                                        "User activity detected; keyboard lighting remains off"
+                                    );
                                 } else {
-                                    log::info!("User activity detected; restoring keyboard lighting");
+                                    log::info!(
+                                        "User activity detected; restoring keyboard lighting"
+                                    );
                                 }
                             }
                         } else {
@@ -368,7 +367,7 @@ fn run_worker(
 
         let progress = (now.duration_since(transition_started).as_secs_f32()
             / FADE_DURATION.as_secs_f32())
-            .clamp(0.0, 1.0);
+        .clamp(0.0, 1.0);
         current = transition_from + (transition_to - transition_from) * progress;
         transitioning.store(
             progress < 1.0 && (transition_to - transition_from).abs() > 0.5,
@@ -395,7 +394,10 @@ fn run_worker(
                 Err(error) => {
                     hardware = None;
                     log::error!("Keyboard brightness update failed: {error}");
-                    set_status(&status, &format!("Could not fade keyboard lighting: {error}"));
+                    set_status(
+                        &status,
+                        &format!("Could not fade keyboard lighting: {error}"),
+                    );
                 }
             }
         }
@@ -455,7 +457,6 @@ impl DesktopIdleMonitor {
             self.active_source = Some(source);
         }
     }
-
 }
 
 fn is_wayland_session() -> bool {

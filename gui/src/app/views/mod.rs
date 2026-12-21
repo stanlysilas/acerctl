@@ -1,8 +1,8 @@
 mod battery;
 mod cooling;
 mod dashboard;
-mod keyboard;
 mod key_remapping;
+mod keyboard;
 mod maintainers;
 mod placeholders;
 mod profiles;
@@ -77,25 +77,34 @@ impl ControlCenter {
             iced::widget::tooltip::Position::Right,
         );
         let brand: Element<'_, Message> = if labels_visible {
-            row![brand_identity, iced::widget::Space::new().width(Fill), toggle]
-                .width(Fill)
-                .align_y(Alignment::Center)
-                .into()
+            row![
+                brand_identity,
+                iced::widget::Space::new().width(Fill),
+                toggle
+            ]
+            .width(Fill)
+            .align_y(Alignment::Center)
+            .into()
         } else {
             container(toggle).width(Fill).center_x(Fill).into()
         };
         let section_label: Element<'_, Message> = iced::widget::Space::new().height(4).into();
-        let navigation = column(Page::ALL.into_iter().filter(|page| {
-            *page != Page::Performance || self.hardware_capabilities.performance_modes
-        }).map(|page| {
-            components::sidebar_button(
-                page.icon(),
-                page.title(),
-                self.page == page,
-                !labels_visible,
-                Message::Navigate(page),
-            )
-        }))
+        let navigation = column(
+            Page::ALL
+                .into_iter()
+                .filter(|page| {
+                    *page != Page::Performance || self.hardware_capabilities.performance_modes
+                })
+                .map(|page| {
+                    components::sidebar_button(
+                        page.icon(),
+                        page.title(),
+                        self.page == page,
+                        !labels_visible,
+                        Message::Navigate(page),
+                    )
+                }),
+        )
         .spacing(5);
         let version: Element<'_, Message> = if labels_visible {
             container(
@@ -176,12 +185,7 @@ impl ControlCenter {
             container(content)
                 .width(Fill)
                 .center_x(Fill)
-                .padding(
-                    iced::Padding::default()
-                        .top(20)
-                        .right(20)
-                        .bottom(28),
-                ),
+                .padding(iced::Padding::default().top(20).right(20).bottom(28)),
         )
         .height(Fill)
         .width(Fill);

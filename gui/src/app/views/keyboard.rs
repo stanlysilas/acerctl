@@ -20,7 +20,7 @@ impl ControlCenter {
                     "AcerCtl did not find a compatible keyboard-lighting interface on this device."
                 ),
                 components::section_hint(
-                    "Nitro and Predator keyboard lighting is optional and experimental, and requires a compatible Linuwu-Sense installation."
+                    "Lighting controls appear only when AcerCtl has a supported implementation for this model."
                 ),
             ])
             .into();
@@ -126,8 +126,7 @@ impl ControlCenter {
         );
         let mut effect_buttons = row![components::choice_button(
             "Off",
-            self.effect_mode == crate::keyboard_effect::Mode::Off
-                && self.animation_mode == Off,
+            self.effect_mode == crate::keyboard_effect::Mode::Off && self.animation_mode == Off,
             Message::SetAnimation(Off)
         )]
         .spacing(10);
