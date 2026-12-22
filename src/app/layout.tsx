@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://acerctl.vercel.app"),
   title: "AcerCtl — Linux control center for Acer gaming laptops",
   description:
-    "A native Linux control center for live hardware readings, cooling modes and curves, keyboard lighting, local presets, and battery controls. Hardware support is verified for the Acer Alg series, including the AL15G-52 and AL15G-53.",
+    "A native Linux control center for live hardware readings, cooling modes and curves, supported performance profiles, keyboard lighting, local presets, and battery controls. Hardware support is verified for the Acer Alg series, including the AL15G-52 and AL15G-53.",
   applicationName: "AcerCtl",
   icons: {
     icon: "/acerctl.png",
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "AcerCtl — Linux control center for Acer gaming laptops",
     description:
-      "Monitor thermals, manage cooling modes, personalize keyboard lighting, save presets, and review battery controls from a native Linux app.",
+      "Monitor thermals, manage cooling modes, choose supported performance profiles, personalize keyboard lighting, save presets, and review battery controls from a native Linux app.",
     url: "https://acerctl.vercel.app",
     siteName: "AcerCtl",
     type: "website",
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     card: "summary",
     title: "AcerCtl — Linux control center for Acer gaming laptops",
     description:
-      "Monitor thermals, manage cooling modes, personalize keyboard lighting, save presets, and review battery controls from a native Linux app.",
+      "Monitor thermals, manage cooling modes, choose supported performance profiles, personalize keyboard lighting, save presets, and review battery controls from a native Linux app.",
     images: ["/acerctl.png"],
   },
 };

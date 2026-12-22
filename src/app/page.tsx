@@ -31,6 +31,14 @@ const showcaseFeatures = [
       "Review Cpu and Gpu temperatures and fan speeds, recent history, active keyboard lighting, and the last applied preset. Values depend on the sensors Linux reports.",
   },
   {
+    image: "/images/presets.png",
+    alt: "AcerCtl presets page showing saved settings groups and ready-to-use presets.",
+    category: "Presets",
+    title: "Save a setup for later",
+    description:
+      "Keep named presets on your device with cooling, lighting, system controls, charge limits, and app settings. Unselected groups stay as they are.",
+  },
+  {
     image: "/images/cooling-fan-modes.png",
     alt: "AcerCtl cooling page with AcerCtl, Automatic, Max, and Custom fan modes.",
     category: "Cooling",
@@ -55,12 +63,12 @@ const showcaseFeatures = [
       "Set color and brightness, choose Breathing or Rainbow, sync the keyboard to your display's average color, or fade it after inactivity. Display sampling stays local.",
   },
   {
-    image: "/images/presets.png",
-    alt: "AcerCtl presets page showing saved settings groups and ready-to-use presets.",
-    category: "Presets",
-    title: "Save a setup for later",
+    image: "/images/system-controls.png",
+    alt: "AcerCtl system controls for camera, touchpad, and airplane mode.",
+    category: "System controls",
+    title: "Reach everyday switches",
     description:
-      "Keep named presets on your device with cooling, lighting, system controls, charge limits, and app settings. Unselected groups stay as they are.",
+      "Toggle camera, touchpad, and airplane mode when the laptop or desktop provides a supported control path. Optional restore-at-login is available.",
   },
   {
     image: "/images/battery.png",
@@ -71,12 +79,12 @@ const showcaseFeatures = [
       "Review battery readings reported by Linux and set firmware-provided FlexiCharger thresholds where the laptop exposes them.",
   },
   {
-    image: "/images/system-controls.png",
-    alt: "AcerCtl system controls for camera, touchpad, and airplane mode.",
-    category: "System controls",
-    title: "Reach everyday switches",
+    image: "/images/performance-modes.png",
+    alt: "AcerCtl Performance page showing Entertainment as the current mode and Quiet, Power saving, Performance, and Entertainment as available modes.",
+    category: "Performance",
+    title: "Choose a performance profile",
     description:
-      "Toggle camera, touchpad, and airplane mode when the laptop or desktop provides a supported control path. Optional restore-at-login is available.",
+      "Select a recognized firmware or kernel profile when available. The modes offered depend on the laptop, BIOS, and kernel support.",
   },
   {
     image: "/images/settings-system-status-updates.png",
@@ -240,6 +248,12 @@ export default async function Home() {
             >
               <a
                 className="transition-colors hover:text-foreground"
+                href="#preview"
+              >
+                App preview
+              </a>
+              <a
+                className="transition-colors hover:text-foreground"
                 href="#metrics"
               >
                 Metrics
@@ -255,12 +269,6 @@ export default async function Home() {
                 href="#themes"
               >
                 Theme demo
-              </a>
-              <a
-                className="transition-colors hover:text-foreground"
-                href="#preview"
-              >
-                App preview
               </a>
               <a
                 className="transition-colors hover:text-foreground"
@@ -330,9 +338,9 @@ export default async function Home() {
               </span>
             </h1>
             <p className="mx-auto mt-7 max-w-2xl text-lg leading-8 text-muted-foreground sm:text-xl">
-              AcerCtl brings live hardware readings, cooling control, keyboard
-              lighting, presets, and battery settings to a native Linux desktop
-              app.
+              AcerCtl brings live hardware readings, cooling control,
+              performance modes, keyboard lighting, presets, and battery
+              settings to a native Linux desktop app.
             </p>
             <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
               <DownloadMenu />
@@ -382,13 +390,14 @@ export default async function Home() {
                 Clear controls for the hardware that matters.
               </h2>
               <p className="mt-5 text-base leading-7 text-muted-foreground sm:text-lg sm:leading-8">
-                Follow temperatures and fan speeds, choose a cooling mode,
-                personalize keyboard lighting, and save everyday settings in
-                one native Linux app.
+                Follow temperatures and fan speeds, choose cooling and
+                performance modes, personalize keyboard lighting, and save
+                everyday settings in one native Linux app.
               </p>
               <ul className="mt-7 space-y-3 text-sm leading-6 text-muted-foreground sm:text-base">
                 <li>Live Cpu and Gpu status</li>
                 <li>Firmware Automatic and Max, AcerCtl, and custom curves</li>
+                <li>Performance profiles when supported by the system</li>
                 <li>Keyboard effects, display sync, and inactivity behavior</li>
                 <li>Local presets and firmware-reported charge limits</li>
               </ul>
@@ -487,7 +496,7 @@ export default async function Home() {
                 controls
                 height={1080}
                 playsInline
-                poster="/images/settings-appearance-preview.gif"
+                poster="/images/settings-appearance-poster.png"
                 preload="none"
                 width={1920}
               >
@@ -533,7 +542,7 @@ export default async function Home() {
                           {series.name}
                         </h3>
                       </div>
-                      <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                      <div className="flex shrink-0 flex-col items-end gap-1.5">
                         <Badge
                           variant="secondary"
                           aria-label={`Support status: ${series.supportLevel}`}
@@ -764,8 +773,9 @@ export default async function Home() {
                 </a>
                 <p className="mt-4 text-sm leading-6 text-muted-foreground">
                   An open-source native Linux control center for Acer laptops.
-                  Live readings, cooling, keyboard lighting, local presets, and
-                  battery controls. Hardware availability varies by model.
+                  Live readings, cooling, performance profiles, keyboard
+                  lighting, local presets, and battery controls. Hardware
+                  availability varies by model.
                 </p>
                 <div className="mt-5 flex items-center gap-2.5">
                   <a

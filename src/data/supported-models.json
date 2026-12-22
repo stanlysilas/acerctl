@@ -14,6 +14,17 @@
           "verificationStatus": "Verified"
         }
       ]
+    },
+    {
+      "name": "Aspire Series",
+      "supportLevel": "Experimental",
+      "verificationStatus": "Unverified",
+      "models": [
+        {
+          "name": "Aspire 7 A715-79G",
+          "verificationStatus": "Unverified"
+        }
+      ]
     }
   ]
 }
