@@ -1,6 +1,8 @@
 #[derive(Debug, Clone, Copy)]
 pub struct HardwareCapabilities {
     pub rgb_keyboard: bool,
+    /// Number of separately addressable RGB keyboard zones (1, 3, or 0).
+    pub keyboard_rgb_zones: u8,
     pub experimental_rgb_keyboard: bool,
     pub rgb_animations: bool,
     pub breathing: bool,
@@ -61,7 +63,18 @@ pub trait HardwareBackend: Send + Sync {
     }
 
     fn get_keyboard_color(&self) -> Result<(u8, u8, u8), String>;
+    /// Apply one uniform RGB color across the whole keyboard.
     fn set_keyboard_color(&self, r: u8, g: u8, b: u8) -> Result<(), String>;
+    fn get_keyboard_zone_colors(&self) -> Result<Vec<(u8, u8, u8)>, String> {
+        self.get_keyboard_color().map(|color| vec![color])
+    }
+    fn set_keyboard_zone_colors(&self, colors: &[(u8, u8, u8)]) -> Result<(), String> {
+        if colors.len() != 1 {
+            return Err("Independent keyboard zones are unavailable on this device".into());
+        }
+        let (r, g, b) = colors[0];
+        self.set_keyboard_color(r, g, b)
+    }
     /// Apply a frame for a temporary effect without changing persisted color state.
     fn set_keyboard_color_transient(&self, r: u8, g: u8, b: u8) -> Result<(), String> {
         self.set_keyboard_color(r, g, b)

@@ -89,9 +89,17 @@ async fn main() -> Result<()> {
         }
     };
 
+    let backend_name = match hardware.platform {
+        HardwarePlatform::AlgFamily => "ALG family model backend",
+        HardwarePlatform::Aspire7 => "Aspire 7 A715-79G experimental backend",
+        HardwarePlatform::AcerWmi => "generic Acer kernel-interface backend",
+        HardwarePlatform::Unknown => "unknown backend",
+    }
+    .to_owned();
     let service = Arc::new(AcerService::new(
         hardware_backend,
         animation_backend,
+        backend_name,
     ));
 
     let _connection = Builder::system()?

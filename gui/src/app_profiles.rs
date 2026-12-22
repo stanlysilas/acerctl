@@ -52,9 +52,23 @@ pub(crate) struct FanSettings {
 pub(crate) struct KeyboardSettings {
     pub(crate) brightness: u8,
     pub(crate) color: [u8; 3],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) zone_colors: Option<[[u8; 3]; 3]>,
     pub(crate) effect: keyboard_profiles::Effect,
     pub(crate) saturation_offset: i16,
     pub(crate) rainbow_speed_offset: i16,
+    #[serde(default)]
+    pub(crate) breathing_speed_offset: i16,
+    #[serde(default)]
+    pub(crate) effect_speed_offset: i16,
+    #[serde(default = "default_thunder_peak_brightness")]
+    pub(crate) thunder_peak_brightness: u8,
+    #[serde(default)]
+    pub(crate) palette: keyboard_effect::PaletteSettings,
+}
+
+fn default_thunder_peak_brightness() -> u8 {
+    90
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -301,9 +315,14 @@ impl BuiltInPreset {
             keyboard: keyboard.map(|(brightness, color, effect)| KeyboardSettings {
                 brightness,
                 color,
+                zone_colors: None,
                 effect,
                 saturation_offset: 0,
                 rainbow_speed_offset: 0,
+                breathing_speed_offset: 0,
+                effect_speed_offset: 0,
+                thunder_peak_brightness: 90,
+                palette: keyboard_effect::PaletteSettings::default(),
             }),
             system: None,
             charging,
@@ -399,6 +418,39 @@ impl Preset {
                         preset.name
                     ));
                 }
+                if !(keyboard_effect::BREATHING_SPEED_OFFSET_MIN
+                    ..=keyboard_effect::BREATHING_SPEED_OFFSET_MAX)
+                    .contains(&keyboard.breathing_speed_offset)
+                {
+                    return Err(format!(
+                        "Preset '{}' has an invalid Breathing speed offset",
+                        preset.name
+                    ));
+                }
+                if !(keyboard_effect::EFFECT_SPEED_OFFSET_MIN
+                    ..=keyboard_effect::EFFECT_SPEED_OFFSET_MAX)
+                    .contains(&keyboard.effect_speed_offset)
+                {
+                    return Err(format!(
+                        "Preset '{}' has an invalid effect speed offset",
+                        preset.name
+                    ));
+                }
+                if !(keyboard_effect::THUNDER_PEAK_BRIGHTNESS_MIN
+                    ..=keyboard_effect::THUNDER_PEAK_BRIGHTNESS_MAX)
+                    .contains(&keyboard.thunder_peak_brightness)
+                {
+                    return Err(format!(
+                        "Preset '{}' has an invalid Thunder brightness",
+                        preset.name
+                    ));
+                }
+                keyboard.palette.validate().map_err(|error| {
+                    format!(
+                        "Preset '{}' has an invalid color sequence: {error}",
+                        preset.name
+                    )
+                })?;
             }
             if let Some(charging) = &preset.charging {
                 if charging.start > 100 || charging.stop > 100 {
@@ -475,9 +527,14 @@ impl Preset {
             keyboard: Some(KeyboardSettings {
                 brightness: profile.brightness,
                 color: profile.color,
+                zone_colors: None,
                 effect: profile.effect,
                 saturation_offset: profile.saturation_offset,
                 rainbow_speed_offset: profile.rainbow_speed_offset,
+                breathing_speed_offset: profile.breathing_speed_offset,
+                effect_speed_offset: profile.effect_speed_offset,
+                thunder_peak_brightness: profile.thunder_peak_brightness,
+                palette: profile.palette,
             }),
             system: None,
             charging: None,

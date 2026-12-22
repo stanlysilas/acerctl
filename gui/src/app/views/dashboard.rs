@@ -224,6 +224,14 @@ impl ControlCenter {
             )
         });
         let preview_color = display_color.map_or(self.color, |(r, g, b)| Color::from_rgb8(r, g, b));
+        let show_zone_colors = self.hardware_capabilities.keyboard_rgb_zones == 3
+            && self.effect_mode == crate::keyboard_effect::Mode::Off;
+        let zone_colors = if show_zone_colors {
+            self.keyboard_zone_colors
+                .map(|(red, green, blue)| Color::from_rgb8(red, green, blue))
+        } else {
+            [preview_color; 3]
+        };
         let brightness_percent = (u16::from(self.brightness) * 100 / 255) as u8;
         let effect = if self.effect_mode == crate::keyboard_effect::Mode::DisplaySync {
             "Display sync"
@@ -234,6 +242,10 @@ impl ControlCenter {
                 components::AnimationMode::Off => "Static",
                 components::AnimationMode::Breathing => "Breathing",
                 components::AnimationMode::Rainbow => "Rainbow",
+                components::AnimationMode::Flash => "Flash",
+                components::AnimationMode::Random => "Random",
+                components::AnimationMode::Thunder => "Thunder",
+                components::AnimationMode::PaletteSequence => "Color sequence",
             }
         };
         let rgb_header = row![
@@ -247,28 +259,59 @@ impl ControlCenter {
         .spacing(9)
         .width(Fill)
         .align_y(Alignment::Center);
-        let color_summary = row![
+        let color_swatch = |color| {
             container(text(" ").size(16))
                 .width(20)
                 .height(20)
                 .style(move |theme| container::Style {
-                    background: Some(Background::Color(preview_color)),
+                    background: Some(Background::Color(color)),
                     border: Border {
                         color: theme::text(theme),
                         width: 1.0,
-                        radius: 4.into()
+                        radius: 4.into(),
                     },
                     ..Default::default()
-                }),
+                })
+        };
+        let color_preview: Element<'_, Message> = if show_zone_colors {
+            row![
+                color_swatch(zone_colors[0]),
+                color_swatch(zone_colors[1]),
+                color_swatch(zone_colors[2]),
+            ]
+            .spacing(3)
+            .into()
+        } else {
+            color_swatch(preview_color).into()
+        };
+        let color_detail = if show_zone_colors {
+            format!(
+                "Left #{:02x}{:02x}{:02x} · Center #{:02x}{:02x}{:02x} · Right #{:02x}{:02x}{:02x}",
+                self.keyboard_zone_colors[0].0,
+                self.keyboard_zone_colors[0].1,
+                self.keyboard_zone_colors[0].2,
+                self.keyboard_zone_colors[1].0,
+                self.keyboard_zone_colors[1].1,
+                self.keyboard_zone_colors[1].2,
+                self.keyboard_zone_colors[2].0,
+                self.keyboard_zone_colors[2].1,
+                self.keyboard_zone_colors[2].2,
+            )
+        } else if self.hardware_capabilities.keyboard_rgb_zones == 3 {
+            format!("Red {red} · green {green} · blue {blue} · effect spans all zones")
+        } else {
+            format!("Red {red} · green {green} · blue {blue}")
+        };
+        let color_heading = if show_zone_colors {
+            "Zone colors".to_owned()
+        } else {
+            format!("#{red:02x}{green:02x}{blue:02x}")
+        };
+        let color_summary = row![
+            color_preview,
             column![
-                text(format!("#{red:02x}{green:02x}{blue:02x}"))
-                    .size(12)
-                    .style(theme::text_style),
-                text(format!(
-                    "Red {red} · green {green} · blue {blue} · single color setting"
-                ))
-                .size(10)
-                .style(theme::muted_text_style)
+                text(color_heading).size(12).style(theme::text_style),
+                text(color_detail).size(10).style(theme::muted_text_style)
             ]
             .spacing(2),
             iced::widget::Space::new().width(Fill),

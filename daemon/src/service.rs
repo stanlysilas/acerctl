@@ -7,6 +7,7 @@ use crate::keyboard_remap::{self, KeyboardRemapManager, Mapping};
 pub struct AcerService {
     backend: Arc<dyn HardwareBackend>,
     animation_backend: Arc<dyn HardwareAnimationBackend>,
+    backend_name: String,
     keyboard_remap: KeyboardRemapManager,
 }
 
@@ -14,16 +15,26 @@ impl AcerService {
     pub fn new(
         backend: Arc<dyn HardwareBackend>,
         animation_backend: Arc<dyn HardwareAnimationBackend>,
+        backend_name: String,
     ) -> Self {
         Self {
             backend,
             animation_backend,
+            backend_name,
             keyboard_remap: KeyboardRemapManager::default(),
         }
     }
 
+    pub fn get_hardware_backend(&self) -> &str {
+        &self.backend_name
+    }
+
     pub fn get_hardware_capabilities(&self) -> HardwareCapabilities {
         self.backend.capabilities()
+    }
+
+    pub fn get_keyboard_rgb_zone_count(&self) -> u8 {
+        self.backend.capabilities().keyboard_rgb_zones
     }
 
     pub fn get_key_remap_device_status(&self) -> String {
@@ -82,6 +93,14 @@ impl AcerService {
         &self,
     ) -> Result<(u8, u8, u8), String> {
         self.backend.get_keyboard_color()
+    }
+
+    pub fn get_keyboard_zone_colors(&self) -> Result<Vec<(u8, u8, u8)>, String> {
+        self.backend.get_keyboard_zone_colors()
+    }
+
+    pub fn set_keyboard_zone_colors(&self, colors: Vec<(u8, u8, u8)>) -> Result<(), String> {
+        self.backend.set_keyboard_zone_colors(&colors)
     }
 
     pub fn get_flexicharger_status(&self) -> Result<(bool, u8, u8, Vec<u8>, Vec<u8>), String> {

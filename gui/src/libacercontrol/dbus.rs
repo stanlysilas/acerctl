@@ -7,6 +7,7 @@ const INTERFACE: &str = "io.github.stanlysilas.AcerControl";
 #[derive(Debug, Clone, Copy, Default)]
 pub struct HardwareCapabilities {
     pub rgb_keyboard: bool,
+    pub keyboard_rgb_zones: u8,
     pub experimental_rgb_keyboard: bool,
     pub rgb_animations: bool,
     pub breathing: bool,
@@ -40,6 +41,12 @@ impl AcerControlDBus {
         proxy.call("GetVersion", &()).map_err(|e| e.to_string())
     }
 
+    pub fn hardware_backend(&self) -> Result<String, String> {
+        self.proxy()?
+            .call("GetHardwareBackend", &())
+            .map_err(|error| error.to_string())
+    }
+
     pub fn hardware_capabilities(&self) -> Result<HardwareCapabilities, String> {
         let (
             rgb_keyboard,
@@ -64,8 +71,20 @@ impl AcerControlDBus {
             .proxy()?
             .call("GetBatteryHealthModeAvailable", &())
             .unwrap_or(false);
+        // Older daemons only expose one global keyboard color. Keep that
+        // behavior while allowing newer daemons to advertise three zones.
+        let reported_rgb_zones: u8 = self
+            .proxy()?
+            .call("GetKeyboardRgbZoneCount", &())
+            .unwrap_or(u8::from(rgb_keyboard));
+        let keyboard_rgb_zones = match reported_rgb_zones {
+            3 if rgb_keyboard => 3,
+            _ if rgb_keyboard => 1,
+            _ => 0,
+        };
         Ok(HardwareCapabilities {
             rgb_keyboard,
+            keyboard_rgb_zones,
             experimental_rgb_keyboard,
             rgb_animations,
             breathing,
@@ -233,12 +252,36 @@ impl AcerControlDBus {
             .map_err(|e| e.to_string())
     }
 
+    pub fn keyboard_zone_colors(&self) -> Result<Vec<(u8, u8, u8)>, String> {
+        let values: Vec<u8> = self
+            .proxy()?
+            .call("GetKeyboardZoneColors", &())
+            .map_err(|error| error.to_string())?;
+        if values.is_empty() || values.len() % 3 != 0 {
+            return Err("Daemon returned an invalid keyboard-zone color list".into());
+        }
+        Ok(values
+            .chunks_exact(3)
+            .map(|color| (color[0], color[1], color[2]))
+            .collect())
+    }
+
     pub fn set_keyboard_color(&self, red: u8, green: u8, blue: u8) -> Result<(), String> {
         let proxy = self.proxy()?;
 
         proxy
             .call::<_, _, ()>("SetKeyboardColor", &(red, green, blue))
             .map_err(|e| e.to_string())
+    }
+
+    pub fn set_keyboard_zone_colors(&self, colors: &[(u8, u8, u8)]) -> Result<(), String> {
+        let values: Vec<u8> = colors
+            .iter()
+            .flat_map(|(red, green, blue)| [*red, *green, *blue])
+            .collect();
+        self.proxy()?
+            .call::<_, _, ()>("SetKeyboardZoneColors", &(values))
+            .map_err(|error| error.to_string())
     }
 
     pub fn set_keyboard_color_transient(&self, red: u8, green: u8, blue: u8) -> Result<(), String> {
@@ -298,14 +341,6 @@ impl AcerControlDBus {
         points
             .try_into()
             .map_err(|_| "Daemon returned an invalid fan curve".to_string())
-    }
-
-    pub fn start_breathing(&self) -> Result<(), String> {
-        let proxy = self.proxy()?;
-
-        proxy
-            .call::<_, _, ()>("StartBreathing", &())
-            .map_err(|e| e.to_string())
     }
 
     pub fn stop_animation(&self) -> Result<(), String> {

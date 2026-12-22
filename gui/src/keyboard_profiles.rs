@@ -13,6 +13,10 @@ pub(crate) enum Effect {
     Off,
     Breathing,
     Rainbow,
+    Flash,
+    Random,
+    Thunder,
+    PaletteSequence,
     DisplaySync,
 }
 
@@ -22,6 +26,10 @@ impl Effect {
             keyboard_effect::Mode::Off => Self::Off,
             keyboard_effect::Mode::Breathing => Self::Breathing,
             keyboard_effect::Mode::Rainbow => Self::Rainbow,
+            keyboard_effect::Mode::Flash => Self::Flash,
+            keyboard_effect::Mode::Random => Self::Random,
+            keyboard_effect::Mode::Thunder => Self::Thunder,
+            keyboard_effect::Mode::PaletteSequence => Self::PaletteSequence,
             keyboard_effect::Mode::DisplaySync => Self::DisplaySync,
         }
     }
@@ -31,6 +39,10 @@ impl Effect {
             Self::Off => keyboard_effect::Mode::Off,
             Self::Breathing => keyboard_effect::Mode::Breathing,
             Self::Rainbow => keyboard_effect::Mode::Rainbow,
+            Self::Flash => keyboard_effect::Mode::Flash,
+            Self::Random => keyboard_effect::Mode::Random,
+            Self::Thunder => keyboard_effect::Mode::Thunder,
+            Self::PaletteSequence => keyboard_effect::Mode::PaletteSequence,
             Self::DisplaySync => keyboard_effect::Mode::DisplaySync,
         }
     }
@@ -45,6 +57,18 @@ pub(crate) struct LightingProfile {
     pub(crate) effect: Effect,
     pub(crate) saturation_offset: i16,
     pub(crate) rainbow_speed_offset: i16,
+    #[serde(default)]
+    pub(crate) breathing_speed_offset: i16,
+    #[serde(default)]
+    pub(crate) effect_speed_offset: i16,
+    #[serde(default = "default_thunder_peak_brightness")]
+    pub(crate) thunder_peak_brightness: u8,
+    #[serde(default)]
+    pub(crate) palette: keyboard_effect::PaletteSettings,
+}
+
+fn default_thunder_peak_brightness() -> u8 {
+    90
 }
 
 impl LightingProfile {
@@ -95,6 +119,39 @@ impl LightingProfile {
                     profile.name
                 ));
             }
+            if !(keyboard_effect::BREATHING_SPEED_OFFSET_MIN
+                ..=keyboard_effect::BREATHING_SPEED_OFFSET_MAX)
+                .contains(&profile.breathing_speed_offset)
+            {
+                return Err(format!(
+                    "Profile '{}' has an invalid Breathing speed offset",
+                    profile.name
+                ));
+            }
+            if !(keyboard_effect::EFFECT_SPEED_OFFSET_MIN
+                ..=keyboard_effect::EFFECT_SPEED_OFFSET_MAX)
+                .contains(&profile.effect_speed_offset)
+            {
+                return Err(format!(
+                    "Profile '{}' has an invalid effect speed offset",
+                    profile.name
+                ));
+            }
+            if !(keyboard_effect::THUNDER_PEAK_BRIGHTNESS_MIN
+                ..=keyboard_effect::THUNDER_PEAK_BRIGHTNESS_MAX)
+                .contains(&profile.thunder_peak_brightness)
+            {
+                return Err(format!(
+                    "Profile '{}' has an invalid Thunder brightness",
+                    profile.name
+                ));
+            }
+            profile.palette.validate().map_err(|error| {
+                format!(
+                    "Profile '{}' has an invalid color sequence: {error}",
+                    profile.name
+                )
+            })?;
         }
         Ok(())
     }
@@ -132,6 +189,10 @@ mod tests {
             effect: Effect::Rainbow,
             saturation_offset: 0,
             rainbow_speed_offset: 25,
+            breathing_speed_offset: 0,
+            effect_speed_offset: 0,
+            thunder_peak_brightness: 90,
+            palette: keyboard_effect::PaletteSettings::default(),
         }
     }
 

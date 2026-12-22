@@ -405,6 +405,7 @@ impl ControlCenter {
                 || self.effect_mode != keyboard.effect.mode()
                 || self.display_sync_saturation != keyboard.saturation_offset
                 || self.rainbow_speed_offset != keyboard.rainbow_speed_offset
+                || self.breathing_speed_offset != keyboard.breathing_speed_offset
             {
                 return false;
             }

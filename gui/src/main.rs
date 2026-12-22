@@ -24,8 +24,22 @@ use iced::{Font, Size, Task};
 use app::ControlCenter;
 
 fn main() {
+    let arguments = std::env::args().skip(1).collect::<Vec<_>>();
+    if arguments
+        .iter()
+        .any(|argument| argument == "--support-report")
+    {
+        let report = about::AboutInfo::collect();
+        if arguments.iter().any(|argument| argument == "--json") {
+            println!("{}", report.diagnostic_report_json());
+        } else {
+            print!("{}", report.diagnostic_report());
+        }
+        return;
+    }
+
     init_logging();
-    let background_start = std::env::args().any(|argument| argument == "--background");
+    let background_start = arguments.iter().any(|argument| argument == "--background");
     if background_start {
         let mut last_error = None;
         for attempt in 0..20 {

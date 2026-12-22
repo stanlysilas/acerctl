@@ -29,9 +29,11 @@ more selected controls could not be applied.
 
 ## Active keyboard lighting
 
-The card previews the keyboard's current single color, brightness, and effect,
-and includes quick palette swatches. **Open full controller** opens Keyboard
-lighting for the RGB controls, effect options, and inactivity settings.
+The card previews the keyboard's current color, brightness, and effect. Static
+three-zone keyboards show all three colors; animated effects show their current
+effect color. The card also includes quick palette swatches. **Open full
+controller** opens Keyboard lighting for RGB controls, effect options, and
+inactivity settings.
 
 ## Performance mode card
 

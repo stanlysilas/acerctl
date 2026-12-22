@@ -166,7 +166,11 @@ impl ControlCenter {
                 iced::widget::Space::new().width(Fill),
                 components::compact_action_icon_button(
                     if report_copied { "check" } else { "copy" },
-                    if report_copied { "Copied" } else { "Copy report" },
+                    if report_copied {
+                        "Copied"
+                    } else {
+                        "Copy report"
+                    },
                     Some(Message::CopyDiagnosticReport)
                 ),
                 components::compact_action_icon_button(
@@ -259,16 +263,17 @@ impl ControlCenter {
                 .as_deref()
                 .filter(|name| !name.trim().is_empty())
                 .unwrap_or(&release.tag_name);
-            notes = notes.push(text(format!("{} · {title}", release.tag_name)).size(13).style(theme::text_style));
+            notes = notes.push(
+                text(format!("{} · {title}", release.tag_name))
+                    .size(13)
+                    .style(theme::text_style),
+            );
             if self.release_notes_items.is_empty() {
                 notes = notes.push(components::section_hint(&self.release_notes_status));
             } else {
                 notes = notes.push(
-                    iced::widget::markdown::view(
-                        &self.release_notes_items,
-                        self.iced_theme(),
-                    )
-                    .map(Message::OpenLink),
+                    iced::widget::markdown::view(&self.release_notes_items, self.iced_theme())
+                        .map(Message::OpenLink),
                 );
             }
             notes = notes.push(components::compact_action_button(

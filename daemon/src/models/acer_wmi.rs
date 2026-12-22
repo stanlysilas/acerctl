@@ -110,6 +110,7 @@ impl HardwareBackend for AcerWmiBackend {
     fn capabilities(&self) -> HardwareCapabilities {
         HardwareCapabilities {
             rgb_keyboard: false,
+            keyboard_rgb_zones: 0,
             experimental_rgb_keyboard: false,
             rgb_animations: false,
             breathing: false,

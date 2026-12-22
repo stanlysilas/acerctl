@@ -7,6 +7,7 @@ pub struct UserState {
     pub r: u8,
     pub g: u8,
     pub b: u8,
+    pub zone_colors: [(u8, u8, u8); 3],
     pub brightness: u8,
     pub fan_max: bool,
     pub fan_curve: bool,
@@ -22,6 +23,7 @@ impl UserState {
             r,
             g,
             b,
+            zone_colors: [(r, g, b); 3],
             brightness,
             fan_max: false,
             fan_curve: false,
@@ -71,7 +73,8 @@ impl StateStore {
             })
             .collect::<Result<_, _>>()?;
 
-        // Four- and six-value files predate fan-curve persistence.
+        // Four- and six-value files predate fan-curve persistence. The 24-value
+        // format appends three independent RGB zone colors to the old 15 values.
         let (fan_max, breathing, fan_curve, fan_curve_points) = match values.as_slice() {
             [_, _, _, _] => (false, false, false, DEFAULT_FAN_CURVE),
             [_, _, _, _, fan, breathing] if *fan <= 1 && *breathing <= 1 => {
@@ -87,13 +90,34 @@ impl StateStore {
                     [*t1, *d1, *t2, *d2, *gt1, *gd1, *gt2, *gd2],
                 )
             }
+            _ if values.len() == 24
+                && values[4] <= 1
+                && values[5] <= 1
+                && values[6] <= 1 =>
+            {
+                (
+                    values[4] == 1,
+                    values[5] == 1,
+                    values[6] == 1,
+                    [values[7], values[8], values[9], values[10], values[11], values[12], values[13], values[14]],
+                )
+            }
             _ => return Err("Invalid saved settings format".into()),
         };
+
+        let mut zone_colors = [(values[0], values[1], values[2]); 3];
+        if values.len() == 24 {
+            for (index, color) in zone_colors.iter_mut().enumerate() {
+                let offset = 15 + index * 3;
+                *color = (values[offset], values[offset + 1], values[offset + 2]);
+            }
+        }
 
         Ok(Some(UserState {
             r: values[0],
             g: values[1],
             b: values[2],
+            zone_colors,
             brightness: values[3],
             fan_max,
             fan_curve,
@@ -107,8 +131,7 @@ impl StateStore {
             .write_lock
             .lock()
             .map_err(|_| "Failed to lock saved settings".to_string())?;
-        let contents = format!(
-            "{} {} {} {} {} {} {} {} {} {} {} {} {} {} {}\n",
+        let mut values = vec![
             state.r,
             state.g,
             state.b,
@@ -116,14 +139,14 @@ impl StateStore {
             u8::from(state.fan_max),
             u8::from(state.breathing),
             u8::from(state.fan_curve),
-            state.fan_curve_points[0],
-            state.fan_curve_points[1],
-            state.fan_curve_points[2],
-            state.fan_curve_points[3],
-            state.fan_curve_points[4],
-            state.fan_curve_points[5],
-            state.fan_curve_points[6],
-            state.fan_curve_points[7],
+        ];
+        values.extend(state.fan_curve_points);
+        for (r, g, b) in state.zone_colors {
+            values.extend([r, g, b]);
+        }
+        let contents = format!(
+            "{}\n",
+            values.iter().map(u8::to_string).collect::<Vec<_>>().join(" ")
         );
 
         let temporary = self.path.with_extension("state.tmp");

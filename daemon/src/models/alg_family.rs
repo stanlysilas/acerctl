@@ -17,6 +17,7 @@ pub struct AlgFamilyBackend {
     inner: SysfsBackend,
     context: *mut ffi::AcerContext,
     current_color: Arc<Mutex<(u8, u8, u8)>>,
+    current_zone_colors: Arc<Mutex<[(u8, u8, u8); 3]>>,
     animation_running: Arc<AtomicBool>,
     saved_brightness: AtomicU8,
     fan_max: AtomicBool,
@@ -86,6 +87,14 @@ impl AlgFamilyBackend {
         let state = StateStore::new()?;
 
         let color = inner.get_keyboard_color().unwrap_or((255, 255, 255));
+        let mut detected_zone_colors = [(color.0, color.1, color.2); 3];
+        if inner.keyboard_rgb_zone_count() == 3 {
+            if let Ok(colors) = inner.get_keyboard_zone_colors() {
+                if colors.len() == 3 {
+                    detected_zone_colors.copy_from_slice(&colors);
+                }
+            }
+        }
 
         let brightness = inner.get_keyboard_brightness().unwrap_or(100);
 
@@ -100,14 +109,26 @@ impl AlgFamilyBackend {
             saved.unwrap_or_else(|| UserState::defaults(color.0, color.1, color.2, brightness));
 
         if saved.is_some() {
-            let _ = inner.set_keyboard_color(restored.r, restored.g, restored.b);
+            if inner.keyboard_rgb_zone_count() == 3 {
+                let _ = inner.set_keyboard_zone_colors(&restored.zone_colors);
+            } else {
+                let _ = inner.set_keyboard_color(restored.r, restored.g, restored.b);
+            }
             let _ = inner.set_keyboard_brightness(restored.brightness);
         }
+
+        let zone_colors = if saved.is_some() {
+            restored.zone_colors
+        } else {
+            detected_zone_colors
+        };
+        let primary_color = zone_colors[0];
 
         let backend = Self {
             inner,
             context,
-            current_color: Arc::new(Mutex::new((restored.r, restored.g, restored.b))),
+            current_color: Arc::new(Mutex::new(primary_color)),
+            current_zone_colors: Arc::new(Mutex::new(zone_colors)),
             animation_running: Arc::new(AtomicBool::new(false)),
             saved_brightness: AtomicU8::new(restored.brightness),
             fan_max: AtomicBool::new(!policy.force_auto_on_startup && restored.fan_max),
@@ -171,6 +192,10 @@ impl AlgFamilyBackend {
             r: color.0,
             g: color.1,
             b: color.2,
+            zone_colors: *self
+                .current_zone_colors
+                .lock()
+                .map_err(|_| "Failed to lock keyboard zone state".to_string())?,
             brightness: self.saved_brightness.load(Ordering::Relaxed),
             fan_max: self.fan_max.load(Ordering::Relaxed),
             fan_curve: self.fan_curve.load(Ordering::Relaxed),
@@ -255,6 +280,7 @@ impl HardwareBackend for AlgFamilyBackend {
         let fan_modes = self.fan_modes_available.load(Ordering::Relaxed);
         HardwareCapabilities {
             rgb_keyboard: true,
+            keyboard_rgb_zones: self.inner.keyboard_rgb_zone_count(),
             experimental_rgb_keyboard: false,
             rgb_animations: true,
             breathing: true,
@@ -281,12 +307,18 @@ impl HardwareBackend for AlgFamilyBackend {
     fn set_keyboard_brightness(&self, value: u8) -> Result<(), String> {
         self.stop_animation_internal();
 
-        let color = self
-            .current_color
+        let zone_colors = self
+            .current_zone_colors
             .lock()
-            .map_err(|_| "Failed to lock keyboard color state".to_string())?;
-        self.inner.set_keyboard_color(color.0, color.1, color.2)?;
-        drop(color);
+            .map_err(|_| "Failed to lock keyboard zone state".to_string())?;
+        let zone_count = self.inner.keyboard_rgb_zone_count() as usize;
+        if zone_count == 3 {
+            self.inner.set_keyboard_zone_colors(&zone_colors[..zone_count])?;
+        } else {
+            self.inner
+                .set_keyboard_color(zone_colors[0].0, zone_colors[0].1, zone_colors[0].2)?;
+        }
+        drop(zone_colors);
 
         self.inner.set_keyboard_brightness(value)?;
 
@@ -319,7 +351,40 @@ impl HardwareBackend for AlgFamilyBackend {
 
             *color = (r, g, b);
         }
+        if let Ok(mut colors) = self.current_zone_colors.lock() {
+            *colors = [(r, g, b); 3];
+        }
 
+        self.save_current_state()
+    }
+
+    fn get_keyboard_zone_colors(&self) -> Result<Vec<(u8, u8, u8)>, String> {
+        let zone_count = self.inner.keyboard_rgb_zone_count() as usize;
+        if zone_count == 0 {
+            return Err("Keyboard RGB zones are unavailable".into());
+        }
+        self.current_zone_colors
+            .lock()
+            .map(|colors| colors[..zone_count].to_vec())
+            .map_err(|_| "Failed to lock keyboard zone state".to_string())
+    }
+
+    fn set_keyboard_zone_colors(&self, colors: &[(u8, u8, u8)]) -> Result<(), String> {
+        self.stop_animation_internal();
+        let zone_count = self.inner.keyboard_rgb_zone_count() as usize;
+        if zone_count == 0 || colors.len() != zone_count {
+            return Err("Keyboard RGB zone count does not match the detected hardware".into());
+        }
+        self.inner.set_keyboard_zone_colors(colors)?;
+
+        let mut saved_colors = [(colors[0]); 3];
+        saved_colors[..zone_count].copy_from_slice(colors);
+        if let Ok(mut state) = self.current_zone_colors.lock() {
+            *state = saved_colors;
+        }
+        if let Ok(mut color) = self.current_color.lock() {
+            *color = colors[0];
+        }
         self.save_current_state()
     }
 
@@ -649,7 +714,7 @@ impl HardwareAnimationBackend for AlgFamilyBackend {
 
         let running = Arc::clone(&self.animation_running);
 
-        let color = Arc::clone(&self.current_color);
+        let colors = Arc::clone(&self.current_zone_colors);
 
         let inner = SysfsBackend::new();
 
@@ -660,17 +725,26 @@ impl HardwareAnimationBackend for AlgFamilyBackend {
             let mut decreasing = true;
 
             while running.load(Ordering::SeqCst) {
-                let base_color = match color.lock() {
+                let base_colors = match colors.lock() {
                     Ok(value) => *value,
                     Err(_) => break,
                 };
 
-                let animated_color = Self::scale_color(base_color, ((intensity * 100) / 255) as u8);
+                let animated_colors = base_colors.map(|color| {
+                    Self::scale_color(color, ((intensity * 100) / 255) as u8)
+                });
+                let zone_count = inner.keyboard_rgb_zone_count() as usize;
+                let result = if zone_count == 3 {
+                    inner.set_keyboard_zone_colors(&animated_colors[..zone_count])
+                } else {
+                    inner.set_keyboard_color(
+                        animated_colors[0].0,
+                        animated_colors[0].1,
+                        animated_colors[0].2,
+                    )
+                };
 
-                if inner
-                    .set_keyboard_color(animated_color.0, animated_color.1, animated_color.2)
-                    .is_err()
-                {
+                if result.is_err() {
                     break;
                 }
 
@@ -702,13 +776,17 @@ impl HardwareAnimationBackend for AlgFamilyBackend {
     fn stop_animation(&self) -> Result<(), String> {
         self.stop_animation_internal();
 
-        let color = self
-            .current_color
+        let colors = self
+            .current_zone_colors
             .lock()
-            .map_err(|_| "Failed to lock keyboard color state".to_string())?;
-
-        self.inner.set_keyboard_color(color.0, color.1, color.2)?;
-        drop(color);
+            .map_err(|_| "Failed to lock keyboard zone state".to_string())?;
+        let zone_count = self.inner.keyboard_rgb_zone_count() as usize;
+        if zone_count == 3 {
+            self.inner.set_keyboard_zone_colors(&colors[..zone_count])?;
+        } else {
+            self.inner.set_keyboard_color(colors[0].0, colors[0].1, colors[0].2)?;
+        }
+        drop(colors);
 
         self.save_current_state()
     }

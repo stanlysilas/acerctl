@@ -25,6 +25,8 @@ capability.
   model-specific safeguards, and validation limits.
 - [Hardware interfaces](hardware-interfaces.md): Linux Acer driver roles,
   supported sysfs interfaces, and model-specific limitations.
+- [Support report](support-report.md): generate a local, read-only report of
+  the exact model identity and interfaces AcerCtl can see.
 - [Architecture](architecture.md): application processes, hardware request
   flow, backend selection, driver boundaries, safety checks, and contributor
   workflow.

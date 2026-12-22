@@ -1,4 +1,5 @@
 mod actions;
+pub(crate) mod animated_icons;
 mod charts;
 mod color;
 mod keyboard;
@@ -54,6 +55,8 @@ pub(crate) struct ControlCenter {
     brightness: u8,
     color: Color,
     hex_color: String,
+    keyboard_zone_colors: [(u8, u8, u8); 3],
+    selected_keyboard_zone: Option<usize>,
     preset_name: String,
     presets: Vec<app_profiles::Preset>,
     selected_preset: Option<String>,
@@ -80,6 +83,12 @@ pub(crate) struct ControlCenter {
     display_sync_color: Option<keyboard_effect::Rgb>,
     display_sync_saturation: i16,
     rainbow_speed_offset: i16,
+    breathing_speed_offset: i16,
+    effect_speed_offset: i16,
+    thunder_peak_brightness: u8,
+    palette_settings: keyboard_effect::PaletteSettings,
+    palette_color_text: [String; keyboard_effect::PALETTE_MAX_POINTS],
+    palette_editor_open: bool,
     last_effect_error: Option<String>,
     idle_timeout_seconds: u32,
     keep_off_after_timeout: bool,
@@ -124,6 +133,7 @@ pub(crate) struct ControlCenter {
     gpu_vendor: GpuVendor,
     sidebar_collapsed: bool,
     sidebar_width: f32,
+    hovered_sidebar_icon: Option<(Page, Instant)>,
     maintainers: Option<Result<Vec<crate::maintainers::Maintainer>, String>>,
     maintainers_loading: bool,
 }
@@ -179,6 +189,21 @@ impl ControlCenter {
                     .unwrap_or(128)
             })
             .unwrap_or(128);
+        let mut keyboard_zone_colors = bus
+            .as_ref()
+            .and_then(|bus| bus.keyboard_zone_colors().ok())
+            .filter(|colors| colors.len() == 3)
+            .map(|colors| [colors[0], colors[1], colors[2]])
+            .unwrap_or_else(|| {
+                let color = bus
+                    .as_ref()
+                    .and_then(|bus| bus.keyboard_color().ok())
+                    .unwrap_or((245, 245, 245));
+                [color; 3]
+            });
+        if effect_settings.mode.is_active() && hardware_capabilities.keyboard_rgb_zones == 3 {
+            keyboard_zone_colors = effect_settings.manual_zone_colors;
+        }
         let color = if effect_settings.mode.is_active() {
             Color::from_rgb8(
                 effect_settings.manual_color.0,
@@ -186,10 +211,11 @@ impl ControlCenter {
                 effect_settings.manual_color.2,
             )
         } else {
-            bus.as_ref()
-                .and_then(|bus| bus.keyboard_color().ok())
-                .map(|(r, g, b)| Color::from_rgb8(r, g, b))
-                .unwrap_or(Color::from_rgb8(245, 245, 245))
+            Color::from_rgb8(
+                keyboard_zone_colors[0].0,
+                keyboard_zone_colors[0].1,
+                keyboard_zone_colors[0].2,
+            )
         };
         let fan_curve_active = hardware_capabilities.software_fan_curves
             && bus
@@ -257,6 +283,12 @@ impl ControlCenter {
             match effect_settings.mode {
                 keyboard_effect::Mode::Breathing => (components::AnimationMode::Breathing, true),
                 keyboard_effect::Mode::Rainbow => (components::AnimationMode::Rainbow, true),
+                keyboard_effect::Mode::Flash => (components::AnimationMode::Flash, true),
+                keyboard_effect::Mode::Random => (components::AnimationMode::Random, true),
+                keyboard_effect::Mode::Thunder => (components::AnimationMode::Thunder, true),
+                keyboard_effect::Mode::PaletteSequence => {
+                    (components::AnimationMode::PaletteSequence, true)
+                }
                 keyboard_effect::Mode::DisplaySync => (components::AnimationMode::Off, true),
                 keyboard_effect::Mode::Off => bus
                     .as_ref()
@@ -344,7 +376,7 @@ impl ControlCenter {
         };
         let rgb_keyboard_supported = hardware_capabilities.rgb_keyboard;
         Self {
-            page: initial_page, settings_tab: SettingsTab::General, theme_preference, color_theme, app_icon, hardware_capabilities, system_theme_dark, last_system_theme_check: Instant::now(), battery_status: None, battery_health_mode_status: None, battery_health_mode_apply_status: String::new(), battery_details: Vec::new(), battery_custom: false, battery_start: 0, battery_stop: 0, battery_apply_status: String::new(), performance_status, performance_options, performance_selected, performance_apply_status: String::new(), brightness, hex_color: format_hex_color(color), color,
+            page: initial_page, settings_tab: SettingsTab::General, theme_preference, color_theme, app_icon, hardware_capabilities, system_theme_dark, last_system_theme_check: Instant::now(), battery_status: None, battery_health_mode_status: None, battery_health_mode_apply_status: String::new(), battery_details: Vec::new(), battery_custom: false, battery_start: 0, battery_stop: 0, battery_apply_status: String::new(), performance_status, performance_options, performance_selected, performance_apply_status: String::new(), brightness, hex_color: format_hex_color(color), color, keyboard_zone_colors, selected_keyboard_zone: None,
             preset_name: String::new(),
             presets,
             selected_preset,
@@ -372,6 +404,14 @@ impl ControlCenter {
                 .flatten(),
             display_sync_saturation: effect_settings.saturation_offset,
             rainbow_speed_offset: effect_settings.rainbow_speed_offset,
+            breathing_speed_offset: effect_settings.breathing_speed_offset,
+            effect_speed_offset: effect_settings.effect_speed_offset,
+            thunder_peak_brightness: effect_settings.thunder_peak_brightness,
+            palette_settings: effect_settings.palette,
+            palette_color_text: effect_settings.palette.points.map(|point| {
+                format!("#{:02x}{:02x}{:02x}", point.color.0, point.color.1, point.color.2)
+            }),
+            palette_editor_open: false,
             last_effect_error: keyboard_effect::load_status().error,
             idle_timeout_seconds, keep_off_after_timeout, minimize_to_tray, notification_preferences, notification_test_sender, notification_test_receiver, tray_ready: background_ready,
             idle_controller: (!background_ready && rgb_keyboard_supported && idle_timeout_seconds > 0).then(|| keyboard_idle::KeyboardIdleController::new(idle_timeout_seconds, brightness, keep_off_after_timeout)),
@@ -389,7 +429,7 @@ impl ControlCenter {
             last_telemetry_attempt: None, telemetry_sender, telemetry_receiver,
             dashboard_samples: VecDeque::from([DashboardSample::read()]), last_dashboard_sample: Instant::now(), chart_mode: ChartMode::Temperature,
             gpu_vendor: GpuVendor::detect(),
-            sidebar_collapsed: false, sidebar_width: 232.0,
+            sidebar_collapsed: false, sidebar_width: 232.0, hovered_sidebar_icon: None,
             maintainers: None, maintainers_loading: false,
         }
     }
@@ -406,10 +446,16 @@ impl ControlCenter {
         } else {
             Subscription::none()
         };
+        let icon_animation = if self.hovered_sidebar_icon.is_some() {
+            iced::time::every(Duration::from_millis(16)).map(|_| Message::SidebarIconAnimationTick)
+        } else {
+            Subscription::none()
+        };
         Subscription::batch([
             iced::time::every(Duration::from_millis(250)).map(|_| Message::Tick),
             sidebar_animation,
             notice_animation,
+            icon_animation,
             iced::window::close_requests().map(Message::CloseRequested),
         ])
     }

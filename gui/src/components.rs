@@ -4,7 +4,7 @@ use iced::widget::{button, checkbox, container, pick_list, row};
 use iced::{Alignment, Background, Border, Color, Element, Fill, Length, Theme};
 use iced_font_awesome::fa_icon_solid;
 
-use crate::app::{Message, theme};
+use crate::app::{Message, Page, animated_icons, theme};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FanMode {
@@ -18,6 +18,10 @@ pub enum AnimationMode {
     Off,
     Breathing,
     Rainbow,
+    Flash,
+    Random,
+    Thunder,
+    PaletteSequence,
 }
 
 /// Typography scale shared by every page. Keep new text inside these roles.
@@ -51,10 +55,14 @@ pub fn caption<'a>(label: &'a str) -> iced::widget::Text<'a, Theme> {
 }
 
 pub fn sidebar_button(
-    icon_name: &'static str,
+    page: Page,
     label: &'static str,
     selected: bool,
     collapsed: bool,
+    hovered_icon: Option<(Page, std::time::Instant)>,
+    now: std::time::Instant,
+    base_icon_color: Color,
+    hover_icon_color: Color,
     message: Message,
 ) -> Element<'static, Message> {
     let regular_font = Font {
@@ -69,34 +77,27 @@ pub fn sidebar_button(
         ..Font::default()
     };
 
+    let started_at = hovered_icon
+        .filter(|(hovered_page, _)| *hovered_page == page)
+        .map(|(_, started_at)| started_at);
+    let icon = animated_icons::view(
+        animated_icons::sidebar_icon(page),
+        started_at,
+        now,
+        base_icon_color,
+        hover_icon_color,
+    );
+
     let contents: Element<'static, Message> = if collapsed {
-        container(
-            fa_icon_solid::<Theme>(icon_name)
-                .size(16.0_f32)
-                .style(move |theme| iced::widget::text::Style {
-                    color: Some(if selected {
-                        theme::accent_foreground(theme)
-                    } else {
-                        theme::muted(theme)
-                    }),
-                }),
-        )
-        .width(Fill)
-        .center_x(Fill)
-        .padding([4, 0])
-        .into()
+        container(icon)
+            .width(Fill)
+            .center_x(Fill)
+            .padding([4, 0])
+            .into()
     } else {
         container(
             row![
-                fa_icon_solid::<Theme>(icon_name)
-                    .size(15.0_f32)
-                    .style(move |theme| iced::widget::text::Style {
-                        color: Some(if selected {
-                            theme::accent_foreground(theme)
-                        } else {
-                            theme::muted(theme)
-                        }),
-                    }),
+                icon,
                 text(label)
                     .size(14)
                     .font(if selected { bold_font } else { regular_font })
@@ -120,7 +121,7 @@ pub fn sidebar_button(
         .padding([8, 10])
         .style(move |theme, status| sidebar_button_style(theme, selected, collapsed, status))
         .on_press(message);
-    if collapsed {
+    let button: Element<'static, Message> = if collapsed {
         iced::widget::tooltip(
             button,
             tooltip_label(label),
@@ -129,7 +130,12 @@ pub fn sidebar_button(
         .into()
     } else {
         button.into()
-    }
+    };
+
+    iced::widget::mouse_area(button)
+        .on_enter(Message::SidebarIconHover(page, true))
+        .on_exit(Message::SidebarIconHover(page, false))
+        .into()
 }
 
 pub fn choice_button<'a>(
@@ -145,6 +151,43 @@ pub fn choice_button<'a>(
     )
     .width(Length::Fixed(104.0))
     .padding([9, 0])
+    .style(move |theme, status| button_style(theme, selected, false, status))
+    .on_press(message)
+    .into()
+}
+
+pub fn fitted_choice_button<'a>(
+    label: impl Into<String> + 'a,
+    selected: bool,
+    message: Message,
+) -> Element<'a, Message> {
+    button(text(label.into()).size(13))
+        .padding([8, 12])
+        .style(move |theme, status| button_style(theme, selected, false, status))
+        .on_press(message)
+        .into()
+}
+
+pub fn effect_choice_button<'a>(
+    label: impl Into<String> + 'a,
+    selected: bool,
+    message: Message,
+) -> Element<'a, Message> {
+    let label = label.into();
+    let width = if label.chars().count() > 10 {
+        Length::Fixed(132.0)
+    } else {
+        Length::Fixed(104.0)
+    };
+
+    button(
+        container(text(label).size(13))
+            .width(Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+    )
+    .width(width)
+    .padding([8, 8])
     .style(move |theme, status| button_style(theme, selected, false, status))
     .on_press(message)
     .into()
@@ -283,6 +326,24 @@ pub fn compact_action_icon_button(
     .padding([7, 12])
     .style(compact_action_style)
     .on_press_maybe(message)
+    .into()
+}
+
+pub fn icon_only_action_button(
+    icon: &'static str,
+    label: &'static str,
+    message: Message,
+) -> Element<'static, Message> {
+    let action = button(fa_icon_solid::<Theme>(icon).size(13.0_f32))
+        .padding(8)
+        .style(compact_action_style)
+        .on_press(message);
+
+    iced::widget::tooltip(
+        action,
+        tooltip_label(label),
+        iced::widget::tooltip::Position::Left,
+    )
     .into()
 }
 

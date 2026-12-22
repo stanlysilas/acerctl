@@ -11,6 +11,7 @@ mod system_controls;
 
 use iced::widget::{button, column, container, row, rule, scrollable, text};
 use iced::{Alignment, Background, Border, Color, Element, Fill, Length, Theme, Vector};
+use std::time::Instant;
 
 use iced_font_awesome::fa_icon_solid;
 
@@ -23,6 +24,8 @@ use super::{ControlCenter, Message, Page};
 impl ControlCenter {
     pub(crate) fn view(&self) -> Element<'_, Message> {
         let labels_visible = self.sidebar_width > 112.0;
+        let icon_theme = self.iced_theme();
+        let icon_frame_time = Instant::now();
         let brand_identity = column![
             container(
                 text("AcerCtl")
@@ -97,10 +100,18 @@ impl ControlCenter {
                 })
                 .map(|page| {
                     components::sidebar_button(
-                        page.icon(),
+                        page,
                         page.title(),
                         self.page == page,
                         !labels_visible,
+                        self.hovered_sidebar_icon,
+                        icon_frame_time,
+                        if self.page == page {
+                            theme::accent_foreground(&icon_theme)
+                        } else {
+                            theme::muted(&icon_theme)
+                        },
+                        theme::accent(&icon_theme),
                         Message::Navigate(page),
                     )
                 }),
@@ -225,10 +236,16 @@ impl ControlCenter {
 
         // Keep the page body at the same tree position as notices appear and disappear so the
         // scrollable retains its offset across notification updates.
-        iced::widget::stack![body, timed_notice]
-            .width(Fill)
-            .height(Fill)
-            .into()
+        let layers = if self.palette_editor_open {
+            iced::widget::stack![
+                body,
+                timed_notice,
+                iced::widget::opaque(self.palette_editor_view())
+            ]
+        } else {
+            iced::widget::stack![body, timed_notice]
+        };
+        layers.width(Fill).height(Fill).into()
     }
 
     fn page_content(&self) -> Element<'_, Message> {

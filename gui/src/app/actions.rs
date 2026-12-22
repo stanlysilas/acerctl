@@ -12,6 +12,15 @@ use super::state::DashboardSample;
 use super::theme::{self, ACERCTL_FAN_CURVE, DEFAULT_FAN_CURVE, ThemePreference};
 use super::{ControlCenter, Message, Page};
 
+fn parse_hex_rgb(value: &str) -> Option<keyboard_effect::Rgb> {
+    let value = value.trim().strip_prefix('#').unwrap_or(value.trim());
+    if value.len() != 6 || !value.is_ascii() {
+        return None;
+    }
+    let channel = |start| u8::from_str_radix(&value[start..start + 2], 16).ok();
+    Some((channel(0)?, channel(2)?, channel(4)?))
+}
+
 impl ControlCenter {
     fn notice(&mut self, ok: bool, message: impl Into<String>) {
         self.notice = Some((ok, message.into(), Instant::now()));
@@ -113,11 +122,25 @@ impl ControlCenter {
                 keyboard_effect::RAINBOW_SPEED_OFFSET_MIN,
                 keyboard_effect::RAINBOW_SPEED_OFFSET_MAX,
             ),
+            breathing_speed_offset: self.breathing_speed_offset.clamp(
+                keyboard_effect::BREATHING_SPEED_OFFSET_MIN,
+                keyboard_effect::BREATHING_SPEED_OFFSET_MAX,
+            ),
+            effect_speed_offset: self.effect_speed_offset.clamp(
+                keyboard_effect::EFFECT_SPEED_OFFSET_MIN,
+                keyboard_effect::EFFECT_SPEED_OFFSET_MAX,
+            ),
+            thunder_peak_brightness: self.thunder_peak_brightness.clamp(
+                keyboard_effect::THUNDER_PEAK_BRIGHTNESS_MIN,
+                keyboard_effect::THUNDER_PEAK_BRIGHTNESS_MAX,
+            ),
+            palette: self.palette_settings,
             manual_color: (
                 to_u8(self.color.r),
                 to_u8(self.color.g),
                 to_u8(self.color.b),
             ),
+            manual_zone_colors: self.keyboard_zone_colors,
         };
         if let Err(error) = keyboard_effect::save_settings(settings) {
             self.notice(
@@ -138,6 +161,7 @@ impl ControlCenter {
             }
             self.tray_ready = true;
             self.idle_controller = None;
+            self.selected_keyboard_zone = None;
         }
 
         if let Err(error) = keyboard_idle::set_login_autostart(
@@ -168,6 +192,10 @@ impl ControlCenter {
         self.animation_mode = match mode {
             keyboard_effect::Mode::Breathing => components::AnimationMode::Breathing,
             keyboard_effect::Mode::Rainbow => components::AnimationMode::Rainbow,
+            keyboard_effect::Mode::Flash => components::AnimationMode::Flash,
+            keyboard_effect::Mode::Random => components::AnimationMode::Random,
+            keyboard_effect::Mode::Thunder => components::AnimationMode::Thunder,
+            keyboard_effect::Mode::PaletteSequence => components::AnimationMode::PaletteSequence,
             keyboard_effect::Mode::Off | keyboard_effect::Mode::DisplaySync => {
                 components::AnimationMode::Off
             }
@@ -177,11 +205,15 @@ impl ControlCenter {
         if mode == keyboard_effect::Mode::Off {
             let result = libacercontrol::dbus::AcerControlDBus::new().and_then(|bus| {
                 bus.stop_animation()?;
-                bus.set_keyboard_color(
-                    settings.manual_color.0,
-                    settings.manual_color.1,
-                    settings.manual_color.2,
-                )
+                if self.hardware_capabilities.keyboard_rgb_zones == 3 {
+                    bus.set_keyboard_zone_colors(&settings.manual_zone_colors)
+                } else {
+                    bus.set_keyboard_color(
+                        settings.manual_color.0,
+                        settings.manual_color.1,
+                        settings.manual_color.2,
+                    )
+                }
             });
             if let Err(error) = result {
                 self.notice(
@@ -210,6 +242,16 @@ impl ControlCenter {
                     }
                     keyboard_effect::Mode::Breathing => {
                         "Breathing is running in the background service."
+                    }
+                    keyboard_effect::Mode::Flash => "Flash is running in the background service.",
+                    keyboard_effect::Mode::Random => {
+                        "Random colors are running in the background service."
+                    }
+                    keyboard_effect::Mode::Thunder => {
+                        "Thunder is running in the background service."
+                    }
+                    keyboard_effect::Mode::PaletteSequence => {
+                        "Color sequence is running in the background service."
                     }
                     keyboard_effect::Mode::Off => unreachable!(),
                 },
@@ -248,6 +290,90 @@ impl ControlCenter {
                 false,
                 format!("Could not save the Rainbow speed offset: {error}"),
             ),
+        }
+    }
+
+    fn apply_breathing_speed_offset(&mut self, value: i16) {
+        if self.effect_mode != keyboard_effect::Mode::Breathing {
+            return;
+        }
+        let mut settings = keyboard_effect::load_settings();
+        settings.breathing_speed_offset = value.clamp(
+            keyboard_effect::BREATHING_SPEED_OFFSET_MIN,
+            keyboard_effect::BREATHING_SPEED_OFFSET_MAX,
+        );
+        match keyboard_effect::save_settings(settings) {
+            Ok(()) => self.breathing_speed_offset = settings.breathing_speed_offset,
+            Err(error) => self.notice(
+                false,
+                format!("Could not save the Breathing speed offset: {error}"),
+            ),
+        }
+    }
+
+    fn apply_effect_speed_offset(&mut self, value: i16) {
+        if !matches!(
+            self.effect_mode,
+            keyboard_effect::Mode::Flash
+                | keyboard_effect::Mode::Random
+                | keyboard_effect::Mode::Thunder
+        ) {
+            return;
+        }
+        let mut settings = keyboard_effect::load_settings();
+        settings.effect_speed_offset = value.clamp(
+            keyboard_effect::EFFECT_SPEED_OFFSET_MIN,
+            keyboard_effect::EFFECT_SPEED_OFFSET_MAX,
+        );
+        match keyboard_effect::save_settings(settings) {
+            Ok(()) => self.effect_speed_offset = settings.effect_speed_offset,
+            Err(error) => self.notice(
+                false,
+                format!("Could not save the effect speed offset: {error}"),
+            ),
+        }
+    }
+
+    fn apply_thunder_peak_brightness(&mut self, value: u8) {
+        if self.effect_mode != keyboard_effect::Mode::Thunder {
+            return;
+        }
+        let mut settings = keyboard_effect::load_settings();
+        settings.thunder_peak_brightness = value.clamp(
+            keyboard_effect::THUNDER_PEAK_BRIGHTNESS_MIN,
+            keyboard_effect::THUNDER_PEAK_BRIGHTNESS_MAX,
+        );
+        match keyboard_effect::save_settings(settings) {
+            Ok(()) => self.thunder_peak_brightness = settings.thunder_peak_brightness,
+            Err(error) => self.notice(false, format!("Could not save Thunder brightness: {error}")),
+        }
+    }
+
+    fn apply_palette_sequence(&mut self) {
+        let count = usize::from(self.palette_settings.count);
+        if count == 0 || count > keyboard_effect::PALETTE_MAX_POINTS {
+            self.notice(
+                false,
+                "Choose between one and seven colors for the sequence",
+            );
+            return;
+        }
+        for index in 0..count {
+            let Some(color) = parse_hex_rgb(&self.palette_color_text[index]) else {
+                self.notice(
+                    false,
+                    format!("Enter a valid hex color for point {}", index + 1),
+                );
+                return;
+            };
+            self.palette_settings.points[index].color = color;
+        }
+        if let Err(error) = self.palette_settings.validate() {
+            self.notice(false, error);
+            return;
+        }
+        if self.apply_effect_mode(keyboard_effect::Mode::PaletteSequence) {
+            self.palette_editor_open = false;
         }
     }
 
@@ -312,10 +438,14 @@ impl ControlCenter {
                 app_profiles::KeyboardSettings {
                     brightness: self.brightness,
                     color: [
-                        to_u8(self.color.r),
-                        to_u8(self.color.g),
-                        to_u8(self.color.b),
+                        self.keyboard_zone_colors[0].0,
+                        self.keyboard_zone_colors[0].1,
+                        self.keyboard_zone_colors[0].2,
                     ],
+                    zone_colors: (self.hardware_capabilities.keyboard_rgb_zones == 3).then(|| {
+                        self.keyboard_zone_colors
+                            .map(|(red, green, blue)| [red, green, blue])
+                    }),
                     effect: keyboard_profiles::Effect::from_mode(
                         keyboard_effect::load_settings().mode,
                     ),
@@ -324,6 +454,19 @@ impl ControlCenter {
                         keyboard_effect::RAINBOW_SPEED_OFFSET_MIN,
                         keyboard_effect::RAINBOW_SPEED_OFFSET_MAX,
                     ),
+                    breathing_speed_offset: self.breathing_speed_offset.clamp(
+                        keyboard_effect::BREATHING_SPEED_OFFSET_MIN,
+                        keyboard_effect::BREATHING_SPEED_OFFSET_MAX,
+                    ),
+                    effect_speed_offset: self.effect_speed_offset.clamp(
+                        keyboard_effect::EFFECT_SPEED_OFFSET_MIN,
+                        keyboard_effect::EFFECT_SPEED_OFFSET_MAX,
+                    ),
+                    thunder_peak_brightness: self.thunder_peak_brightness.clamp(
+                        keyboard_effect::THUNDER_PEAK_BRIGHTNESS_MIN,
+                        keyboard_effect::THUNDER_PEAK_BRIGHTNESS_MAX,
+                    ),
+                    palette: self.palette_settings,
                 },
             ),
             system: Some(app_profiles::SystemSettings {
@@ -519,8 +662,15 @@ impl ControlCenter {
                 to_u8(self.color.g),
                 to_u8(self.color.b),
             );
+            let previous_zone_colors = self.keyboard_zone_colors;
+            let previous_selected_keyboard_zone = self.selected_keyboard_zone;
             let previous_saturation = self.display_sync_saturation;
             let previous_speed = self.rainbow_speed_offset;
+            let previous_breathing_speed = self.breathing_speed_offset;
+            let previous_effect_speed = self.effect_speed_offset;
+            let previous_thunder_brightness = self.thunder_peak_brightness;
+            let previous_palette = self.palette_settings;
+            let previous_palette_text = self.palette_color_text.clone();
             let bus = match libacercontrol::dbus::AcerControlDBus::new() {
                 Ok(bus) => Some(bus),
                 Err(error) => {
@@ -529,33 +679,57 @@ impl ControlCenter {
                 }
             };
             if let Some(bus) = bus {
+                let desired_zone_colors = keyboard.zone_colors.map_or_else(
+                    || [(keyboard.color[0], keyboard.color[1], keyboard.color[2]); 3],
+                    |colors| colors.map(|[red, green, blue]| (red, green, blue)),
+                );
                 let result = bus
                     .set_keyboard_brightness(keyboard.brightness)
                     .and_then(|()| {
-                        bus.set_keyboard_color(
-                            keyboard.color[0],
-                            keyboard.color[1],
-                            keyboard.color[2],
-                        )
+                        if self.hardware_capabilities.keyboard_rgb_zones == 3 {
+                            bus.set_keyboard_zone_colors(&desired_zone_colors)
+                        } else {
+                            bus.set_keyboard_color(
+                                keyboard.color[0],
+                                keyboard.color[1],
+                                keyboard.color[2],
+                            )
+                        }
                     });
                 if let Err(error) = result {
                     let _ = bus.set_keyboard_brightness(previous_brightness);
-                    let _ = bus.set_keyboard_color(
-                        previous_color.0,
-                        previous_color.1,
-                        previous_color.2,
-                    );
+                    if self.hardware_capabilities.keyboard_rgb_zones == 3 {
+                        let _ = bus.set_keyboard_zone_colors(&previous_zone_colors);
+                    } else {
+                        let _ = bus.set_keyboard_color(
+                            previous_color.0,
+                            previous_color.1,
+                            previous_color.2,
+                        );
+                    }
                     failures.push(format!("keyboard lighting ({error})"));
                 } else {
                     self.brightness = keyboard.brightness;
+                    self.keyboard_zone_colors = desired_zone_colors;
+                    self.selected_keyboard_zone = None;
                     self.color = iced::Color::from_rgb8(
-                        keyboard.color[0],
-                        keyboard.color[1],
-                        keyboard.color[2],
+                        desired_zone_colors[0].0,
+                        desired_zone_colors[0].1,
+                        desired_zone_colors[0].2,
                     );
                     self.hex_color = format_hex_color(self.color);
                     self.display_sync_saturation = keyboard.saturation_offset;
                     self.rainbow_speed_offset = keyboard.rainbow_speed_offset;
+                    self.breathing_speed_offset = keyboard.breathing_speed_offset;
+                    self.effect_speed_offset = keyboard.effect_speed_offset;
+                    self.thunder_peak_brightness = keyboard.thunder_peak_brightness;
+                    self.palette_settings = keyboard.palette;
+                    self.palette_color_text = keyboard.palette.points.map(|point| {
+                        format!(
+                            "#{:02x}{:02x}{:02x}",
+                            point.color.0, point.color.1, point.color.2
+                        )
+                    });
                     if let Some(controller) = &self.idle_controller {
                         controller.set_brightness(keyboard.brightness);
                     }
@@ -569,12 +743,23 @@ impl ControlCenter {
                         self.hex_color = format_hex_color(self.color);
                         self.display_sync_saturation = previous_saturation;
                         self.rainbow_speed_offset = previous_speed;
+                        self.breathing_speed_offset = previous_breathing_speed;
+                        self.effect_speed_offset = previous_effect_speed;
+                        self.thunder_peak_brightness = previous_thunder_brightness;
+                        self.palette_settings = previous_palette;
+                        self.palette_color_text = previous_palette_text;
                         let _ = bus.set_keyboard_brightness(previous_brightness);
-                        let _ = bus.set_keyboard_color(
-                            previous_color.0,
-                            previous_color.1,
-                            previous_color.2,
-                        );
+                        if self.hardware_capabilities.keyboard_rgb_zones == 3 {
+                            let _ = bus.set_keyboard_zone_colors(&previous_zone_colors);
+                            self.keyboard_zone_colors = previous_zone_colors;
+                            self.selected_keyboard_zone = previous_selected_keyboard_zone;
+                        } else {
+                            let _ = bus.set_keyboard_color(
+                                previous_color.0,
+                                previous_color.1,
+                                previous_color.2,
+                            );
+                        }
                         if let Some(controller) = &self.idle_controller {
                             controller.set_brightness(previous_brightness);
                         }
@@ -1276,6 +1461,18 @@ impl ControlCenter {
                 }
             }
             Message::ToggleSidebar => self.sidebar_collapsed = !self.sidebar_collapsed,
+            Message::SidebarIconHover(page, true) => {
+                self.hovered_sidebar_icon = Some((page, Instant::now()));
+            }
+            Message::SidebarIconHover(page, false) => {
+                if self
+                    .hovered_sidebar_icon
+                    .is_some_and(|(hovered_page, _)| hovered_page == page)
+                {
+                    self.hovered_sidebar_icon = None;
+                }
+            }
+            Message::SidebarIconAnimationTick => {}
             Message::SidebarAnimationTick => {
                 let target = if self.sidebar_collapsed { 70.0 } else { 232.0 };
                 let difference = target - self.sidebar_width;
@@ -1305,6 +1502,18 @@ impl ControlCenter {
                 if page == Page::Performance && !self.hardware_capabilities.performance_modes {
                     self.page = Page::Dashboard;
                     return Task::none();
+                }
+                if page != Page::Keyboard
+                    && self.hardware_capabilities.keyboard_rgb_zones == 3
+                    && !self.effect_mode.is_active()
+                {
+                    self.selected_keyboard_zone = None;
+                    self.color = Color::from_rgb8(
+                        self.keyboard_zone_colors[0].0,
+                        self.keyboard_zone_colors[0].1,
+                        self.keyboard_zone_colors[0].2,
+                    );
+                    self.hex_color = format_hex_color(self.color);
                 }
                 self.page = page;
                 if page == Page::KeyRemapping {
@@ -1473,6 +1682,12 @@ impl ControlCenter {
                     components::AnimationMode::Off => keyboard_effect::Mode::Off,
                     components::AnimationMode::Breathing => keyboard_effect::Mode::Breathing,
                     components::AnimationMode::Rainbow => keyboard_effect::Mode::Rainbow,
+                    components::AnimationMode::Flash => keyboard_effect::Mode::Flash,
+                    components::AnimationMode::Random => keyboard_effect::Mode::Random,
+                    components::AnimationMode::Thunder => keyboard_effect::Mode::Thunder,
+                    components::AnimationMode::PaletteSequence => {
+                        keyboard_effect::Mode::PaletteSequence
+                    }
                 };
                 self.apply_effect_mode(effect_mode);
             }
@@ -1488,6 +1703,68 @@ impl ControlCenter {
             Message::ResetRainbowSpeedOffset => {
                 self.apply_rainbow_speed_offset(0);
             }
+            Message::BreathingSpeedOffsetChanged(value) => {
+                self.apply_breathing_speed_offset(value);
+            }
+            Message::ResetBreathingSpeedOffset => {
+                self.apply_breathing_speed_offset(0);
+            }
+            Message::EffectSpeedOffsetChanged(value) => {
+                self.apply_effect_speed_offset(value);
+            }
+            Message::ResetEffectSpeedOffset => {
+                self.apply_effect_speed_offset(0);
+            }
+            Message::ThunderPeakBrightnessChanged(value) => {
+                self.apply_thunder_peak_brightness(value);
+            }
+            Message::PalettePatternChanged(pattern) => {
+                self.palette_settings.pattern = pattern;
+            }
+            Message::PalettePointColorChanged(index, value) => {
+                if index < keyboard_effect::PALETTE_MAX_POINTS {
+                    self.palette_color_text[index] = value.clone();
+                    if let Some(color) = parse_hex_rgb(&value) {
+                        self.palette_settings.points[index].color = color;
+                    }
+                }
+            }
+            Message::PalettePointDurationChanged(index, value) => {
+                if index < keyboard_effect::PALETTE_MAX_POINTS {
+                    self.palette_settings.points[index].duration_seconds = value.clamp(
+                        keyboard_effect::PALETTE_DURATION_MIN_SECONDS,
+                        keyboard_effect::PALETTE_DURATION_MAX_SECONDS,
+                    );
+                }
+            }
+            Message::AddPalettePoint => {
+                let count = usize::from(self.palette_settings.count);
+                if (1..keyboard_effect::PALETTE_MAX_POINTS).contains(&count) {
+                    let previous = self.palette_settings.points[count - 1];
+                    self.palette_settings.points[count] = previous;
+                    self.palette_color_text[count] = format!(
+                        "#{:02x}{:02x}{:02x}",
+                        previous.color.0, previous.color.1, previous.color.2
+                    );
+                    self.palette_settings.count += 1;
+                }
+            }
+            Message::RemovePalettePoint => {
+                if self.palette_settings.count > 1 {
+                    self.palette_settings.count -= 1;
+                }
+            }
+            Message::OpenPaletteEditor => {
+                self.palette_color_text = self.palette_settings.points.map(|point| {
+                    format!(
+                        "#{:02x}{:02x}{:02x}",
+                        point.color.0, point.color.1, point.color.2
+                    )
+                });
+                self.palette_editor_open = true;
+            }
+            Message::ClosePaletteEditor => self.palette_editor_open = false,
+            Message::ApplyPaletteSequence => self.apply_palette_sequence(),
             Message::PresetNameChanged(name) => self.preset_name = name,
             Message::SavePreset => self.save_preset(),
             Message::SelectPreset(name) => {
@@ -1600,6 +1877,19 @@ impl ControlCenter {
                         self.color = Color::from_rgb8(red, green, blue);
                         self.apply_keyboard_color_change();
                     }
+                }
+            }
+            Message::SelectKeyboardZone(zone) => {
+                if self.hardware_capabilities.keyboard_rgb_zones == 3
+                    && zone.is_none_or(|index| index < 3)
+                    && !self.effect_mode.is_active()
+                {
+                    self.selected_keyboard_zone = zone;
+                    let color = zone
+                        .map(|index| self.keyboard_zone_colors[index])
+                        .unwrap_or(self.keyboard_zone_colors[0]);
+                    self.color = Color::from_rgb8(color.0, color.1, color.2);
+                    self.hex_color = format_hex_color(self.color);
                 }
             }
             Message::TimeoutChanged(value) => self.apply_timeout(value.seconds()),
@@ -1984,9 +2274,16 @@ impl ControlCenter {
                 let effect_settings = keyboard_effect::load_settings();
                 if effect_settings.mode != self.effect_mode {
                     self.effect_mode = effect_settings.mode;
+                    self.selected_keyboard_zone = None;
                     self.animation_mode = match effect_settings.mode {
                         keyboard_effect::Mode::Breathing => components::AnimationMode::Breathing,
                         keyboard_effect::Mode::Rainbow => components::AnimationMode::Rainbow,
+                        keyboard_effect::Mode::Flash => components::AnimationMode::Flash,
+                        keyboard_effect::Mode::Random => components::AnimationMode::Random,
+                        keyboard_effect::Mode::Thunder => components::AnimationMode::Thunder,
+                        keyboard_effect::Mode::PaletteSequence => {
+                            components::AnimationMode::PaletteSequence
+                        }
                         keyboard_effect::Mode::Off | keyboard_effect::Mode::DisplaySync => {
                             components::AnimationMode::Off
                         }
@@ -1995,9 +2292,28 @@ impl ControlCenter {
                     self.rainbow_started =
                         (effect_settings.mode == keyboard_effect::Mode::Rainbow).then(Instant::now);
                     self.display_sync_color = None;
+                    let color = if effect_settings.mode.is_active() {
+                        effect_settings.manual_color
+                    } else {
+                        self.keyboard_zone_colors[0]
+                    };
+                    self.color = Color::from_rgb8(color.0, color.1, color.2);
+                    self.hex_color = format_hex_color(self.color);
                 }
                 self.display_sync_saturation = effect_settings.saturation_offset;
                 self.rainbow_speed_offset = effect_settings.rainbow_speed_offset;
+                self.breathing_speed_offset = effect_settings.breathing_speed_offset;
+                self.effect_speed_offset = effect_settings.effect_speed_offset;
+                self.thunder_peak_brightness = effect_settings.thunder_peak_brightness;
+                if !self.palette_editor_open {
+                    self.palette_settings = effect_settings.palette;
+                    self.palette_color_text = effect_settings.palette.points.map(|point| {
+                        format!(
+                            "#{:02x}{:02x}{:02x}",
+                            point.color.0, point.color.1, point.color.2
+                        )
+                    });
+                }
                 let effect_status = keyboard_effect::load_status();
                 self.display_sync_color = if self.effect_mode == keyboard_effect::Mode::DisplaySync
                 {
@@ -2222,14 +2538,16 @@ impl ControlCenter {
         if !self.hardware_capabilities.rgb_keyboard {
             return;
         }
+        let color = (
+            to_u8(self.color.r),
+            to_u8(self.color.g),
+            to_u8(self.color.b),
+        );
         if self.effect_mode.is_active() {
             let mut settings = keyboard_effect::load_settings();
             settings.mode = self.effect_mode;
-            settings.manual_color = (
-                to_u8(self.color.r),
-                to_u8(self.color.g),
-                to_u8(self.color.b),
-            );
+            settings.manual_color = color;
+            settings.manual_zone_colors = self.keyboard_zone_colors;
             if let Err(error) = keyboard_effect::save_settings(settings) {
                 self.notice(
                     false,
@@ -2237,6 +2555,16 @@ impl ControlCenter {
                 );
             }
             return;
+        }
+
+        if self.hardware_capabilities.keyboard_rgb_zones == 3 {
+            if let Some(index) = self.selected_keyboard_zone.filter(|index| *index < 3) {
+                self.keyboard_zone_colors[index] = color;
+            } else {
+                self.keyboard_zone_colors = [color; 3];
+            }
+        } else {
+            self.keyboard_zone_colors = [color; 3];
         }
 
         self.apply_keyboard_settings();
@@ -2249,15 +2577,18 @@ impl ControlCenter {
         if !self.apply_effect_mode(keyboard_effect::Mode::Off) {
             return;
         }
-        let (r, g, b) = (
-            to_u8(self.color.r),
-            to_u8(self.color.g),
-            to_u8(self.color.b),
-        );
         let result = libacercontrol::dbus::AcerControlDBus::new().and_then(|bus| {
             bus.set_keyboard_brightness(self.brightness)?;
             bus.stop_animation()?;
-            bus.set_keyboard_color(r, g, b)
+            if self.hardware_capabilities.keyboard_rgb_zones == 3 {
+                bus.set_keyboard_zone_colors(&self.keyboard_zone_colors)
+            } else {
+                bus.set_keyboard_color(
+                    self.keyboard_zone_colors[0].0,
+                    self.keyboard_zone_colors[0].1,
+                    self.keyboard_zone_colors[0].2,
+                )
+            }
         });
         match result {
             Ok(()) => {

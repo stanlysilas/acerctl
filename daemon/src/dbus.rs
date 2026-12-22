@@ -26,7 +26,17 @@ impl AcerControlDBus {
         env!("CARGO_PKG_VERSION").into()
     }
 
-    async fn get_hardware_capabilities(&self) -> (bool, bool, bool, bool, bool, bool, bool, bool, bool, bool) {
+    async fn get_hardware_backend(&self) -> String {
+        self.service.get_hardware_backend().to_owned()
+    }
+
+    async fn get_keyboard_rgb_zone_count(&self) -> u8 {
+        self.service.get_keyboard_rgb_zone_count()
+    }
+
+    async fn get_hardware_capabilities(
+        &self,
+    ) -> (bool, bool, bool, bool, bool, bool, bool, bool, bool, bool) {
         let capabilities = self.service.get_hardware_capabilities();
         (
             capabilities.rgb_keyboard,
@@ -49,9 +59,7 @@ impl AcerControlDBus {
     }
 
     async fn get_battery_health_mode_available(&self) -> bool {
-        self.service
-            .get_hardware_capabilities()
-            .battery_health_mode
+        self.service.get_hardware_capabilities().battery_health_mode
     }
 
     async fn get_battery_health_mode(&self) -> zbus::fdo::Result<bool> {
@@ -259,6 +267,17 @@ impl AcerControlDBus {
             .map_err(zbus::fdo::Error::Failed)
     }
 
+    async fn get_keyboard_zone_colors(&self) -> zbus::fdo::Result<Vec<u8>> {
+        let colors = self
+            .service
+            .get_keyboard_zone_colors()
+            .map_err(zbus::fdo::Error::Failed)?;
+        Ok(colors
+            .into_iter()
+            .flat_map(|(red, green, blue)| [red, green, blue])
+            .collect())
+    }
+
     async fn set_keyboard_color(
         &self,
         r: u8,
@@ -267,6 +286,21 @@ impl AcerControlDBus {
     ) -> zbus::fdo::Result<()> {
         self.service
             .set_keyboard_color(r, g, b)
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
+    async fn set_keyboard_zone_colors(&self, colors: Vec<u8>) -> zbus::fdo::Result<()> {
+        if colors.len() % 3 != 0 {
+            return Err(zbus::fdo::Error::Failed(
+                "RGB zone colors must contain triples".into(),
+            ));
+        }
+        let colors = colors
+            .chunks_exact(3)
+            .map(|color| (color[0], color[1], color[2]))
+            .collect();
+        self.service
+            .set_keyboard_zone_colors(colors)
             .map_err(zbus::fdo::Error::Failed)
     }
 

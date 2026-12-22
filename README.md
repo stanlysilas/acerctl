@@ -13,10 +13,10 @@ detected hardware interface. Check the
 [Acer laptop support matrix](#supported-acer-laptops-and-feature-maturity)
 before enabling hardware controls.
 
-> **Compatibility:** AcerCtl supports the whole Acer ALG family, including
-> the verified AL15G-52. The documented live fan RPM check is from an
-> AL15G-53 running BIOS 1.07.01TACI1. Other Acer families are experimental or
-> interface-detected, as described below.
+> **Compatibility:** AcerCtl's model-specific ALG path currently matches
+> AL15G-52 and AL15G-53. That does not establish support for every ALG model or
+> BIOS. The documented live fan RPM check is from an AL15G-53 running BIOS
+> 1.07.01TACI1; other Acer families are experimental or interface-detected.
 
 ![Decorative illustration of a generic Linux laptop with cooling, battery, and keyboard-lighting motifs](docs/illustrations/acerctl-overview.png)
 
@@ -57,7 +57,9 @@ See the [AcerCtl documentation index](docs/index.md) for the full app guide and
 notes on feature availability and hardware limits. [Hardware interfaces](docs/hardware-interfaces.md)
 explains the Linux Acer drivers AcerCtl can use. Contributors can start with the
 [architecture guide](docs/architecture.md) for the runtime, backend and build
-layout.
+layout. To help identify support gaps, contributors can ask users to create a
+local [support report](docs/support-report.md); users should review it before
+sharing it.
 
 ## Screenshots and theme preview
 
@@ -82,20 +84,21 @@ preview shows the Appearance settings; select it to open the original video.
 
 ## Supported Acer laptops and feature maturity
 
-The Acer ALG family is supported. Other Acer families remain **experimental**
-until their model-specific hardware paths have been tested. The table
-distinguishes family support from the exact model, BIOS, and controls with
+The model-specific ALG backend currently matches AL15G-52 and AL15G-53. Other
+ALG models do not inherit those controls. Other Acer families remain
+**experimental** until their model-specific hardware paths have been tested.
+The table separates code coverage from exact model, BIOS, and controls with
 documented hardware checks.
 
 | Acer model or interface | Status | Evidence and current limits |
 | --- | --- | --- |
-| **Acer ALG family**, including **AL15G-52** and **AL15G-53** | **Supported** | The project supports the whole ALG family; AL15G-52 is verified. Firmware Automatic/Max response and fan RPM were checked on AL15G-53 BIOS 1.07.01TACI1. Performance writes use the same allow-listed profile path for AL15G-52/-53 on that BIOS; the contributor tested the mapping on AL15G-53. |
+| **AL15G-52 and AL15G-53** | **Model-gated** | The DMI matcher selects these two product names only; this is not whole-family ALG support. AL15G-52 has project-reported hardware verification. Firmware Automatic/Max response and fan RPM were checked on AL15G-53 BIOS 1.07.01TACI1. Performance writes are BIOS-gated; the mapping was tested on AL15G-53, not independently on AL15G-52. Three-zone RGB is exposed only if the driver reports it and still needs confirmation on target hardware. |
 | **Aspire 7 A715-79G** | **Experimental** | This is a separate Aspire model path, not an ALG model. AcerCtl has no hardware test for it. Startup requests Automatic and disables fan controls if that request fails. ALG-specific performance profiles and camera/touchpad EC switches are disabled; a recognized kernel platform profile may be available if the running kernel exposes one. |
 | **Nitro and Predator** | **Interface-detected only** | Read-only hwmon telemetry and recognized kernel platform profiles may appear when exposed. AcerCtl does not currently provide model-specific fan or keyboard-lighting controls for these families, and no specific model has been hardware-verified by this project. |
 | **Other Acer laptops**, including other Aspire, Swift, and TravelMate models | **Interface-detected only** | Read-only hwmon telemetry, a user-controlled battery health mode, or a recognized kernel performance profile may appear when the kernel exposes those interfaces. This is not model-wide fan, RGB, or firmware-control support. |
 
-The Aspire 7 A715-79G is a separate Acer product from the ALG family. Its
-experimental support path does not change or limit ALG-family support.
+The Aspire 7 A715-79G is a separate Acer product from the ALG models. Its
+experimental support path does not extend or change AL15G-52/-53 support.
 
 AcerCtl does not depend on or use a third-party Acer control module. Its
 model-specific controls use AcerCtl's own driver stack; generic telemetry,

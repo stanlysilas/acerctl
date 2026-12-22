@@ -9,7 +9,9 @@ Enter a name, choose which groups to include, and select **Save current
 settings**. The available groups are:
 
 - **Cooling:** fan mode and, when available, both fan curves.
-- **Keyboard lighting:** brightness, color, effect, and effect tuning.
+- **Keyboard lighting:** brightness, color, effect, and effect tuning. When the
+  driver exposes three independent RGB zones, presets also save each zone's
+  color; older single-color presets apply to all zones.
 - **System controls:** camera, touchpad, airplane mode, and login persistence.
 - **Charging limits:** FlexiCharger enabled state and charge thresholds.
 - **App settings:** appearance, color theme, keyboard inactivity behavior, and

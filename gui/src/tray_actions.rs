@@ -154,6 +154,14 @@ fn apply_preset(
                     saturation_offset: keyboard.saturation_offset,
                     rainbow_speed_offset: keyboard.rainbow_speed_offset,
                     manual_color: (keyboard.color[0], keyboard.color[1], keyboard.color[2]),
+                    manual_zone_colors: keyboard.zone_colors.map_or_else(
+                        || [(keyboard.color[0], keyboard.color[1], keyboard.color[2]); 3],
+                        |colors| colors.map(|[red, green, blue]| (red, green, blue)),
+                    ),
+                    breathing_speed_offset: keyboard.breathing_speed_offset,
+                    effect_speed_offset: keyboard.effect_speed_offset,
+                    thunder_peak_brightness: keyboard.thunder_peak_brightness,
+                    palette: keyboard.palette,
                 };
                 keyboard_effect::save_settings(next_effect)?;
                 if let Err(error) = effects.tick(next_effect) {

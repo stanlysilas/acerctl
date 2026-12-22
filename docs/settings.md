@@ -14,7 +14,9 @@ tabs.
   displayed ID.
 - **System status:** review app, device, driver, and service information. Use
   **Refresh** to reread it or **Copy report** to copy a sanitized diagnostic
-  report for support.
+  report for support. From a terminal, `acerctl --support-report` prints the
+  same kind of read-only report without opening the app; add `--json` for JSON.
+  See the [support report guide](support-report.md) before sharing it.
 
 ## Updates
 
