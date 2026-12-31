@@ -268,8 +268,9 @@ notification for each release. See the [Settings guide](docs/settings.md) for
 update, notification, and system-status details.
 
 The **Appearance** tab lets you choose Dark, Light, or System appearance and
-the Default, Blue, or Vice City accent theme. Icon selection is currently
-hidden. In the **Notifications** tab, each alert setting has a **Test** button.
+the Default, Blue, Vice City, Night City, Outrun, Nord / Frost, or Crimson
+accent theme. Icon selection is currently hidden. In the **Notifications** tab, each
+alert setting has a **Test** button.
 
 The **Presets** page saves named AcerCtl setups locally and applies their
 available settings through supported hardware, kernel, and app interfaces. A

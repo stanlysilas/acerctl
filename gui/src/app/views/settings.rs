@@ -82,16 +82,25 @@ impl ControlCenter {
             .spacing(10),
         );
 
-        let color_choices = row(ColorTheme::ALL
-            .into_iter()
-            .map(|color_theme| {
-                components::choice_button(
-                    color_theme.label(),
-                    self.color_theme == color_theme,
-                    Message::SetColorTheme(color_theme),
-                )
-            })
-            .collect::<Vec<_>>())
+        let color_choice_row = |themes: &[ColorTheme]| {
+            row(themes
+                .iter()
+                .copied()
+                .map(|color_theme| {
+                    components::choice_button(
+                        color_theme.label(),
+                        self.color_theme == color_theme,
+                        Message::SetColorTheme(color_theme),
+                    )
+                })
+                .collect::<Vec<_>>())
+            .spacing(8)
+        };
+        let color_themes = ColorTheme::ALL;
+        let color_choices = column![
+            color_choice_row(&color_themes[..4]),
+            color_choice_row(&color_themes[4..]),
+        ]
         .spacing(8);
 
         let color_card = panel(

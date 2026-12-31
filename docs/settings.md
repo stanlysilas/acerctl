@@ -55,8 +55,8 @@ firmware checks. **Open AcerCtl** focuses an existing window or opens one, and
 Choose Dark, Light, or System appearance. System follows the color-scheme choice
 published through the XDG Desktop Portal Settings interface and falls back to
 Dark when the portal does not provide a preference. Choose a color theme
-to change the app's accent colors: Default, Blue, or Vice City. App icon
-selection is currently hidden.
+to change the app's accent colors: Default, Blue, Vice City, Night City,
+Outrun, Nord / Frost, or Crimson. App icon selection is currently hidden.
 
 ## Notifications
 
